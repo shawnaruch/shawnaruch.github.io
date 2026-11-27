@@ -36,6 +36,20 @@ dt { font-size: 13px; color: var(--text-2); margin-top: 12px; }
 dd { margin: 2px 0 0; font-size: 18px; word-break: break-word; }
 .note { margin: 22px 0 0; font-size: 15px; color: var(--text-2); }
 .hidden { display: none !important; }
+.section { margin-top: 16px; }
+h2 { font-size: 20px; margin: 0 0 4px; }
+.sub { color: var(--text-2); margin: 0 0 16px; font-size: 15px; }
+button.btn { width: 100%; border: 0; font-family: inherit; cursor: pointer; }
+form { margin-top: 20px; display: grid; gap: 6px; }
+label { font-size: 14px; color: var(--text-2); margin-top: 6px; }
+.opt { font-size: 13px; }
+input, textarea { font: inherit; font-size: 17px; color: var(--text); background: var(--bg);
+  border: 1px solid var(--border); border-radius: 10px; padding: 12px; width: 100%; }
+textarea { resize: vertical; }
+form .btn { margin-top: 10px; }
+.status { margin: 8px 0 0; font-size: 15px; color: var(--text-2); min-height: 1px; }
+.status:empty { display: none; }
+.privacy { font-size: 13px; color: var(--text-2); margin: 20px 4px 0; }
 </style>
 </head>
 <body>
@@ -67,6 +81,33 @@ dd { margin: 2px 0 0; font-size: 18px; word-break: break-word; }
     <dl id="details"></dl>
     <p class="note" id="note"></p>
   </div>
+
+  <div class="card section" id="helpCard">
+    <h2>Can't call right now?</h2>
+    <p class="sub">Share where the bag is, or leave a quick message. It goes straight to the owner.</p>
+
+    <button class="btn" type="button" id="shareLoc">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0z"/><circle cx="12" cy="10" r="3"/></svg>
+      <span>Share the bag's location</span>
+    </button>
+    <p class="status" id="locStatus" role="status"></p>
+
+    <form id="msgForm">
+      <label for="fName">Your name <span class="opt">(optional)</span></label>
+      <input id="fName" name="name" autocomplete="name" maxlength="100">
+      <label for="fContact">Phone or email to reach you <span class="opt">(optional)</span></label>
+      <input id="fContact" name="contact" autocomplete="tel" maxlength="150">
+      <label for="fMsg">Message</label>
+      <textarea id="fMsg" name="message" rows="3" maxlength="800" required
+        placeholder="e.g. Left it with the baggage office at Gate 12"></textarea>
+      <button class="btn primary" type="submit">Send message</button>
+      <p class="status" id="msgStatus" role="status"></p>
+    </form>
+  </div>
+
+  <p class="privacy">Visits to this page are logged (time, approximate area from your
+  network, device type) so the owner knows the tag was scanned. Exact location is only
+  shared if you tap the button above.</p>
 </main>
 
 <script>
@@ -129,6 +170,117 @@ const CONTACT = {
     `<dt>${k}</dt><dd>${v.replace(/</g, "&lt;")}</dd>`).join("");
 
   if (c.note) $("note").textContent = c.note; else hide("note");
+})();
+</script>
+
+<script>
+/* ===== SCAN LOGGING =====================================================
+   LOG_URL is the Google Apps Script web app URL (ends in /exec) from
+   scripts/tag-logger.gs. Empty = logging off.
+   Open this page once with ?owner on the end to stop your own phone from
+   being logged (?owner=off to undo).
+   ====================================================================== */
+const LOG_URL = "";
+
+(function () {
+  const $ = id => document.getElementById(id);
+  const store = {
+    get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+    set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+  };
+
+  const q = new URLSearchParams(location.search);
+  if (q.has("owner")) store.set("lt_owner", q.get("owner") === "off" ? "" : "1");
+  const isOwner = store.get("lt_owner") === "1";
+  const enabled = !!LOG_URL && !isOwner;
+  if (!LOG_URL) $("helpCard").classList.add("hidden");
+  if (isOwner && LOG_URL) document.querySelector(".privacy").textContent =
+    "Owner mode: visits from this browser are not logged. Open with ?owner=off to test logging.";
+
+  // Anonymous per-browser id, so repeat scans from the same phone group together.
+  let vid = store.get("lt_vid");
+  if (!vid) { vid = Math.random().toString(36).slice(2, 10); store.set("lt_vid", vid); }
+  const visitNo = (parseInt(store.get("lt_visits") || "0", 10) || 0) + (enabled ? 1 : 0);
+  if (enabled) store.set("lt_visits", String(visitNo));
+
+  const ua = navigator.userAgent;
+  const device = (() => {
+    const os = /iPhone|iPad/.test(ua) ? (ua.match(/iPhone|iPad/)[0] + " iOS " + ((ua.match(/OS (\d+[_\d]*)/) || [])[1] || "").replace(/_/g, "."))
+      : /Android/.test(ua) ? "Android " + ((ua.match(/Android ([\d.]+)/) || [])[1] || "") + " " + ((ua.match(/; ([^;)]+) Build/) || [])[1] || "")
+      : /Mac OS X/.test(ua) ? "Mac" : /Windows/.test(ua) ? "Windows" : /Linux/.test(ua) ? "Linux" : "Other";
+    const br = /CriOS|Chrome/.test(ua) && !/Edg/.test(ua) ? "Chrome" : /Edg/.test(ua) ? "Edge"
+      : /FxiOS|Firefox/.test(ua) ? "Firefox" : /Safari/.test(ua) ? "Safari" : "";
+    return (os + " · " + br).trim();
+  })();
+
+  const base = {
+    k: "lt1", vid, visitNo, device, ua,
+    langs: (navigator.languages || [navigator.language]).join(", "),
+    tz: (Intl.DateTimeFormat().resolvedOptions().timeZone) || "",
+    localTime: new Date().toString().replace(/ \(.*\)$/, ""),
+    screen: `${screen.width}x${screen.height} @${window.devicePixelRatio || 1}x`,
+    ref: document.referrer, page: location.href
+  };
+
+  const withTimeout = (p, ms) => Promise.race([p, new Promise((_, r) => setTimeout(() => r("timeout"), ms))]);
+  const getJSON = url => withTimeout(fetch(url).then(r => { if (!r.ok) throw r.status; return r.json(); }), 3500);
+
+  // Approximate location from the visitor's network (city-level, not GPS).
+  const geo = getJSON("https://ipapi.co/json/").then(g => {
+    if (g.error) throw g.reason;
+    return { ip: g.ip, city: g.city, region: g.region, country: g.country_name,
+             postal: g.postal, isp: g.org, ipLat: g.latitude, ipLon: g.longitude };
+  }).catch(() => getJSON("https://ipwho.is/").then(g => ({
+    ip: g.ip, city: g.city, region: g.region, country: g.country, postal: g.postal,
+    isp: g.connection && (g.connection.isp || g.connection.org), ipLat: g.latitude, ipLon: g.longitude
+  }))).catch(() => ({}));
+
+  let geoNow = {};
+  geo.then(g => { geoNow = g; });
+
+  function send(event, extra) {
+    if (!enabled) return Promise.resolve();
+    const body = JSON.stringify(Object.assign({}, base, geoNow, extra || {}, { event }));
+    if (navigator.sendBeacon && navigator.sendBeacon(LOG_URL, new Blob([body], { type: "text/plain" }))) {
+      return Promise.resolve();
+    }
+    return fetch(LOG_URL, { method: "POST", mode: "no-cors", keepalive: true,
+      headers: { "Content-Type": "text/plain" }, body }).catch(() => {});
+  }
+
+  // 1. The scan itself (waits briefly for the network location).
+  geo.then(() => send("visit"));
+
+  // 2. Which contact button they used.
+  ["call", "text", "email", "save"].forEach(id =>
+    $(id).addEventListener("click", () => send(id)));
+
+  // 3. Opt-in precise location.
+  $("shareLoc").addEventListener("click", () => {
+    const st = $("locStatus");
+    if (!navigator.geolocation) { st.textContent = "Your browser can't share location. A message works too."; return; }
+    st.textContent = "Getting location…";
+    navigator.geolocation.getCurrentPosition(p => {
+      send("location", { gpsLat: p.coords.latitude.toFixed(6), gpsLon: p.coords.longitude.toFixed(6),
+                         gpsAcc: Math.round(p.coords.accuracy) });
+      st.textContent = "Location sent. Thank you!";
+      $("shareLoc").disabled = true;
+    }, err => {
+      st.textContent = err.code === 1 ? "Location permission was declined. You can still send a message below."
+                                      : "Couldn't get a location fix. You can still send a message below.";
+    }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 });
+  });
+
+  // 4. Message form.
+  $("msgForm").addEventListener("submit", ev => {
+    ev.preventDefault();
+    const f = ev.target;
+    const el = f.elements;
+    send("message", { finderName: el.name.value.trim(), finderContact: el.contact.value.trim(),
+                      message: el.message.value.trim() });
+    $("msgStatus").textContent = "Message sent. Thank you for helping!";
+    f.querySelector("button").disabled = true;
+  });
 })();
 </script>
 </body>
