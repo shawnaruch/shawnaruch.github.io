@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow, noarchive">
+<title>Found My Bag?</title>
+<style>
+:root {
+  color-scheme: light;
+  --bg: #f4f4f2; --surface: #fcfcfb; --text: #0b0b0b; --text-2: #52514e;
+  --border: rgba(11,11,11,0.10); --accent: #2a78d6; --accent-text: #ffffff;
+  --btn: #ecebe7;
+}
+@media (prefers-color-scheme: dark) {
+  :root { color-scheme: dark; --bg: #111110; --surface: #1a1a19; --text: #f0efec;
+    --text-2: #c3c2b7; --border: rgba(255,255,255,0.10); --accent: #3987e5;
+    --btn: #262624; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text);
+  font: 17px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+main { max-width: 480px; margin: 0 auto; padding: 32px 16px 48px; }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 28px 22px; }
+.eyebrow { font-size: 13px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-2); margin: 0 0 6px; }
+h1 { font-size: 28px; line-height: 1.2; margin: 0 0 10px; letter-spacing: -0.01em; }
+.lead { color: var(--text-2); margin: 0 0 24px; }
+.actions { display: grid; gap: 10px; }
+.btn { display: flex; align-items: center; justify-content: center; gap: 10px;
+  min-height: 54px; padding: 12px 16px; border-radius: 12px; text-decoration: none;
+  font-weight: 600; font-size: 17px; background: var(--btn); color: var(--text); }
+.btn.primary { background: var(--accent); color: var(--accent-text); }
+.btn svg { width: 20px; height: 20px; flex: none; }
+dl { margin: 26px 0 0; padding-top: 18px; border-top: 1px solid var(--border); }
+dt { font-size: 13px; color: var(--text-2); margin-top: 12px; }
+dd { margin: 2px 0 0; font-size: 18px; word-break: break-word; }
+.note { margin: 22px 0 0; font-size: 15px; color: var(--text-2); }
+.hidden { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <div class="card">
+    <p class="eyebrow">Found this bag?</p>
+    <h1 id="headline">Thank you for helping.</h1>
+    <p class="lead" id="lead"></p>
+
+    <div class="actions">
+      <a class="btn primary" id="call">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z"/></svg>
+        <span>Call</span>
+      </a>
+      <a class="btn" id="text">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+        <span>Send a text</span>
+      </a>
+      <a class="btn" id="email">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-10 6L2 7"/></svg>
+        <span>Email</span>
+      </a>
+      <a class="btn" id="save">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6M22 11h-6"/></svg>
+        <span>Save contact</span>
+      </a>
+    </div>
+
+    <dl id="details"></dl>
+    <p class="note" id="note"></p>
+  </div>
+</main>
+
+<script>
+/* ===== EDIT YOUR DETAILS HERE ===========================================
+   Leave a field as "" to hide it. Phone numbers: digits with country code,
+   e.g. "+15551234567". Changes go live after you push; no need to reprint
+   the tag, because the QR code only points at this page.
+   ====================================================================== */
+const CONTACT = {
+  name:      "YOUR NAME",
+  phone:     "+15555555555",
+  email:     "you@example.com",
+  altLabel:  "",            // optional backup contact, e.g. "Partner (Sam)"
+  altPhone:  "",
+  reward:    "",            // e.g. "Reward offered."
+  note:      "Airline staff: please call or text, I can arrange pickup or shipping."
+};
+/* ===================================================================== */
+
+(function () {
+  const c = CONTACT;
+  const first = c.name.split(" ")[0];
+  const pretty = p => {
+    const d = p.replace(/\D/g, "");
+    if (d.length === 11 && d[0] === "1") return `(${d.slice(1,4)}) ${d.slice(4,7)}-${d.slice(7)}`;
+    return p;
+  };
+  const smsBody = encodeURIComponent(`Hi ${first}, I found your bag. `);
+  const $ = id => document.getElementById(id);
+  const hide = id => $(id).classList.add("hidden");
+
+  $("headline").textContent = `This bag belongs to ${c.name}.`;
+  $("lead").textContent = `Please get in touch so ${first} can get it back. ${c.reward}`.trim();
+
+  if (c.phone) {
+    $("call").href = `tel:${c.phone}`;
+    $("text").href = `sms:${c.phone}?&body=${smsBody}`;
+  } else { hide("call"); hide("text"); }
+
+  if (c.email) {
+    $("email").href = `mailto:${c.email}?subject=${encodeURIComponent("I found your bag")}`;
+  } else hide("email");
+
+  const vcard = [
+    "BEGIN:VCARD", "VERSION:3.0", `FN:${c.name}`,
+    c.phone && `TEL;TYPE=CELL:${c.phone}`,
+    c.email && `EMAIL:${c.email}`,
+    "NOTE:Owner of a bag with this luggage tag", "END:VCARD"
+  ].filter(Boolean).join("\r\n");
+  $("save").href = URL.createObjectURL(new Blob([vcard], { type: "text/vcard" }));
+  $("save").download = `${c.name.replace(/\s+/g, "-")}.vcf`;
+
+  const rows = [
+    ["Name", c.name],
+    ["Phone", c.phone && pretty(c.phone)],
+    ["Email", c.email],
+    [c.altLabel || "Backup contact", c.altPhone && pretty(c.altPhone)]
+  ].filter(r => r[1]);
+  $("details").innerHTML = rows.map(([k, v]) =>
+    `<dt>${k}</dt><dd>${v.replace(/</g, "&lt;")}</dd>`).join("");
+
+  if (c.note) $("note").textContent = c.note; else hide("note");
+})();
+</script>
+</body>
+</html>
