@@ -15,6 +15,10 @@ const SHEET_ID = "1VM9RSgbu68NEfC28Lu0Xmycxf5MI7Z5fGFoZKRjuPlI";
 const TAB = "Scans";
 const EMAIL_ON = ["visit", "location", "message"]; // set to [] to turn emails off
 const MAX_LEN = 1000; // cap every field so junk posts can't bloat the sheet
+// Optional: send a tag's alerts somewhere other than your own Gmail, e.g.
+// { partner: "partner@example.com" }. Kept here (not in the page) so nobody
+// can make this script email arbitrary addresses.
+const NOTIFY_BY_TAG = {};
 
 function doPost(e) {
   let d = {};
@@ -29,6 +33,7 @@ function doPost(e) {
     const lat = d.gpsLat || d.ipLat, lon = d.gpsLon || d.ipLon;
     const values = {
       "Received": new Date(),
+      "Tag": d.tag ? `${d.tag}${d.tagName ? " (" + d.tagName + ")" : ""}` : "",
       "Event": d.event,
       "Visitor ID": d.vid,
       "Visit #": d.visitNo,
@@ -77,16 +82,18 @@ function clean(v) {
 
 function notify(d, map) {
   const where = [d.city, d.region, d.country].filter(Boolean).join(", ") || "unknown location";
+  const bag = d.tagName ? `${d.tagName}'s bag` : "your bag";
   const subject = {
-    visit: `Luggage tag scanned near ${where}`,
-    location: "Finder shared the bag's location",
-    message: `Message from the person who found your bag`,
+    visit: `Luggage tag scanned (${bag}) near ${where}`,
+    location: `Finder shared the location of ${bag}`,
+    message: `Message from the person who found ${bag}`,
   }[d.event];
   const lines = [
     d.message && `Message: ${d.message}`,
     d.finderName && `Name: ${d.finderName}`,
     d.finderContact && `Contact: ${d.finderContact}`,
     d.gpsLat ? `GPS location (±${d.gpsAcc} m): ${map}` : map && `Approximate location from IP: ${map}`,
+    d.tag && `Tag: ${d.tag}${d.tagName ? " (" + d.tagName + ")" : ""}`,
     `Area: ${where}`,
     d.isp && `Network: ${d.isp}`,
     `Device: ${d.device || ""}`,
@@ -94,7 +101,8 @@ function notify(d, map) {
     "",
     `All scans: https://docs.google.com/spreadsheets/d/${SHEET_ID}/edit`,
   ].filter(l => typeof l === "string");
-  MailApp.sendEmail(Session.getEffectiveUser().getEmail(), subject, lines.join("\n"));
+  const to = NOTIFY_BY_TAG[d.tag] || Session.getEffectiveUser().getEmail();
+  MailApp.sendEmail(to, subject, lines.join("\n"));
 }
 
 function out(s) {

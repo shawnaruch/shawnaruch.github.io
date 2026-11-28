@@ -111,24 +111,48 @@ form .btn { margin-top: 10px; }
 </main>
 
 <script>
-/* ===== EDIT YOUR DETAILS HERE ===========================================
-   Leave a field as "" to hide it. Phone numbers: digits with country code,
-   e.g. "+15551234567". Changes go live after you push; no need to reprint
-   the tag, because the QR code only points at this page.
+/* ===== EDIT YOUR TAGS HERE ==============================================
+   One entry per QR code. The key is the tag's ID and appears in its URL:
+     "default"  ->  home.esemay.com/tag/
+     "sam"      ->  home.esemay.com/tag/?t=sam
+   IDs: short, lowercase letters/numbers/dashes. Keep them short so the QR
+   stays simple, and never rename an ID after printing (an unknown ID falls
+   back to "default", so an old tag still reaches someone).
+   Leave a field as "" to hide it. Phones: "+15551234567" format.
+   After adding a tag, run: python3 scripts/make_tag_qr.py
    ====================================================================== */
-const CONTACT = {
-  name:      "YOUR NAME",
-  phone:     "+15555555555",
-  email:     "you@example.com",
-  altLabel:  "",            // optional backup contact, e.g. "Partner (Sam)"
-  altPhone:  "",
-  reward:    "",            // e.g. "Reward offered."
-  note:      "Airline staff: please call or text, I can arrange pickup or shipping."
+const TAGS = {
+  default: {
+    name:      "YOUR NAME",
+    phone:     "+15555555555",
+    email:     "you@example.com",
+    bag:       "",            // optional description, e.g. "Black carry-on with red strap"
+    altLabel:  "",            // optional backup contact, e.g. "Partner (Sam)"
+    altPhone:  "",
+    reward:    "",            // e.g. "Reward offered."
+    note:      "Airline staff: please call or text, I can arrange pickup or shipping."
+  },
+  // Example second tag. Copy this block for each extra QR code.
+  partner: {
+    name:      "PARTNER NAME",
+    phone:     "+15555550123",
+    email:     "partner@example.com",
+    bag:       "",
+    altLabel:  "Backup",
+    altPhone:  "+15555555555",
+    reward:    "",
+    note:      "Airline staff: please call or text, I can arrange pickup or shipping."
+  },
 };
 /* ===================================================================== */
 
+const TAG_ID = (() => {
+  const t = (new URLSearchParams(location.search).get("t") || "").toLowerCase();
+  return Object.prototype.hasOwnProperty.call(TAGS, t) ? t : "default";
+})();
+
 (function () {
-  const c = CONTACT;
+  const c = TAGS[TAG_ID];
   const first = c.name.split(" ")[0];
   const pretty = p => {
     const d = p.replace(/\D/g, "");
@@ -164,6 +188,7 @@ const CONTACT = {
     ["Name", c.name],
     ["Phone", c.phone && pretty(c.phone)],
     ["Email", c.email],
+    ["Bag", c.bag],
     [c.altLabel || "Backup contact", c.altPhone && pretty(c.altPhone)]
   ].filter(r => r[1]);
   $("details").innerHTML = rows.map(([k, v]) =>
@@ -214,7 +239,7 @@ const LOG_URL = "";
   })();
 
   const base = {
-    k: "lt1", vid, visitNo, device, ua,
+    k: "lt1", tag: TAG_ID, tagName: TAGS[TAG_ID].name, vid, visitNo, device, ua,
     langs: (navigator.languages || [navigator.language]).join(", "),
     tz: (Intl.DateTimeFormat().resolvedOptions().timeZone) || "",
     localTime: new Date().toString().replace(/ \(.*\)$/, ""),
