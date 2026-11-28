@@ -1,14 +1,15 @@
-"""Generate print-ready QR codes for every luggage tag defined in tag/index.html.
+"""Generate print-ready QR codes for luggage tags.
 
 Usage:
-  python3 scripts/make_tag_qr.py            # all tags in the TAGS block
-  python3 scripts/make_tag_qr.py sam kid    # only these tag IDs
+  python3 scripts/make_tag_qr.py OUT_DIR id1:"Label one" id2:"Label two"
 
-Writes tag/print/luggage-tags.pdf (one row of sizes per tag) plus an SVG and
-PNG per tag (qr-<id>.svg/png). Requires: pip install segno reportlab
+Tag IDs come from the "Tags" tab of the private Google Sheet. The output
+contains the secret tag URLs, so OUT_DIR must NOT be inside this public repo
+(tag/print/ is gitignored as a safety net). Writes luggage-tags.pdf plus an
+SVG and PNG per tag. Requires: pip install segno reportlab
 """
 import pathlib
-import re
+import secrets
 import sys
 
 import segno
@@ -17,33 +18,27 @@ from reportlab.lib.units import inch
 from reportlab.pdfgen import canvas
 
 BASE_URL = "https://home.esemay.com/tag/"
-ROOT = pathlib.Path(__file__).resolve().parent.parent
-PAGE = ROOT / "tag" / "index.html"
-OUT = ROOT / "tag" / "print"
+
+
+def new_id():
+    """8 random lowercase letters/digits (no look-alikes): ~1e12 possibilities."""
+    alphabet = "abcdefghjkmnpqrstuvwxyz23456789"
+    return "".join(secrets.choice(alphabet) for _ in range(8))
+
+
+if len(sys.argv) >= 2 and sys.argv[1] == "--new-id":
+    print(new_id())
+    sys.exit()
+if len(sys.argv) < 3:
+    sys.exit(__doc__)
+
+OUT = pathlib.Path(sys.argv[1]).resolve()
 OUT.mkdir(parents=True, exist_ok=True)
-
-
-def read_tags():
-    """Return [(id, name)] from the TAGS block in tag/index.html."""
-    html = PAGE.read_text()
-    block = re.search(r"const TAGS = \{(.*?)\n\};", html, re.S).group(1)
-    tags = []
-    for m in re.finditer(r'^\s{2}([a-z0-9-]+):\s*\{(.*?)^\s{2}\}', block, re.S | re.M):
-        name = re.search(r'name:\s*"([^"]*)"', m.group(2))
-        tags.append((m.group(1), name.group(1) if name else ""))
-    return tags
+tags = [tuple(a.split(":", 1)) if ":" in a else (a, a) for a in sys.argv[2:]]
 
 
 def url_for(tag_id):
-    return BASE_URL if tag_id == "default" else f"{BASE_URL}?t={tag_id}"
-
-
-all_tags = read_tags()
-wanted = sys.argv[1:]
-unknown = [t for t in wanted if t not in dict(all_tags)]
-if unknown:
-    sys.exit(f"Not in TAGS: {', '.join(unknown)}. Known: {', '.join(t for t, _ in all_tags)}")
-tags = [(t, n) for t, n in all_tags if not wanted or t in wanted]
+    return f"{BASE_URL}?t={tag_id}"
 
 
 def draw_qr(c, matrix, x, y, size):
