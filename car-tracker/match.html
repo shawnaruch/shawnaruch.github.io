@@ -56,10 +56,9 @@
 
   <section>
     <h2>2. GPS track</h2>
-    <button class="btn" id="fromSheet">Load from Google Sheet</button>
-    <span class="muted">uses the URL and secret saved on the Tracker page</span>
-    <label>…or a CSV downloaded from the Sheet (File › Download › CSV)
-      <input id="csv" type="file" accept=".csv,text/csv">
+    <button class="btn" id="fromPhone">Load trips saved on this phone</button>
+    <label>…or pick trip files (the car-trip-….csv files the tracker saved)
+      <input id="csv" type="file" accept=".csv,text/csv,text/plain" multiple>
     </label>
     <label>Flag matches when the nearest GPS point is more than this many seconds away
       <input id="maxgap" type="number" value="30" min="1">
@@ -86,7 +85,6 @@
   const $ = id => document.getElementById(id);
   let track = [];      // [{t, lat, lon, spd, alt, trip}] sorted by t
   let matches = [];
-  const cfg = (() => { try { return JSON.parse(localStorage.getItem('ct.cfg')) || {}; } catch { return {}; } })();
   const status = (m, cls = 'muted') => { $('status').textContent = m; $('status').className = cls; };
 
   // ---- Photo times ----
@@ -127,13 +125,18 @@
   }
 
   // ---- Track loading ----
-  async function loadFromSheet(from, to) {
-    if (!cfg.url) throw new Error('No Apps Script URL saved. Set it on the Tracker page first.');
-    const u = `${cfg.url}?secret=${encodeURIComponent(cfg.secret || '')}&from=${from}&to=${to}`;
-    const res = await fetch(u);
-    const out = await res.json();
-    if (!out.ok) throw new Error(out.error || 'Sheet returned an error');
-    return out.points;
+  // Same on-phone database the tracker writes to (only works on the phone that recorded the trips).
+  function loadFromPhone() {
+    return new Promise((resolve, reject) => {
+      const req = indexedDB.open('car-tracker', 1);
+      req.onupgradeneeded = () => { const s = req.result.createObjectStore('points', { keyPath: 'id' }); s.createIndex('trip', 'trip'); };
+      req.onerror = () => reject(req.error);
+      req.onsuccess = () => {
+        const q = req.result.transaction('points').objectStore('points').getAll();
+        q.onsuccess = () => resolve(q.result);
+        q.onerror = () => reject(q.error);
+      };
+    });
   }
 
   function parseCsv(text) {
@@ -187,24 +190,23 @@
   const fmtGap = ms => ms < 1000 ? '<1 s' : ms < 120000 ? `${Math.round(ms / 1000)} s` : `${Math.round(ms / 60000)} min`;
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
-  $('fromSheet').onclick = async () => {
+  $('fromPhone').onclick = async () => {
     try {
-      const photos = await readPhotos();
-      let from, to;
-      if (photos.length) { from = photos[0].t - 3600e3; to = photos[photos.length - 1].t + 3600e3; }
-      else { to = Date.now(); from = to - 7 * 86400e3; }
-      status('Loading track from Sheet…');
-      track = cleanTrack(await loadFromSheet(from, to));
+      track = cleanTrack(await loadFromPhone());
       $('dlgpx').disabled = !track.length;
-      status(`Loaded ${track.length} GPS points` + (photos.length ? ' around your photos.' : ' from the last 7 days.'));
+      status(track.length ? `Loaded ${track.length} GPS points saved on this phone.`
+        : 'No trips saved in this browser. On a computer, pick the trip files instead.', track.length ? 'muted' : 'bad');
     } catch (e) { status(e.message, 'bad'); }
   };
 
   $('csv').onchange = async () => {
     try {
-      track = cleanTrack(parseCsv(await $('csv').files[0].text()));
+      const files = [...$('csv').files];
+      const all = [];
+      for (const f of files) all.push(...parseCsv(await f.text()));
+      track = cleanTrack(all);
       $('dlgpx').disabled = !track.length;
-      status(`Loaded ${track.length} GPS points from CSV.`);
+      status(`Loaded ${track.length} GPS points from ${files.length} file${files.length === 1 ? '' : 's'}.`);
     } catch (e) { status(e.message, 'bad'); }
   };
 
