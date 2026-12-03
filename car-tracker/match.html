@@ -1,0 +1,267 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Match Photos</title>
+<script src="https://cdn.jsdelivr.net/npm/exifr@7.1.3/dist/full.umd.js"></script>
+<style>
+  :root { --bg: #0e1116; --panel: #171b22; --line: #262c36; --text: #e8ecf1; --dim: #8b95a3;
+    --accent: #4c8dff; --bad: #ff8a8a; --good: #8fe0b0; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text);
+    font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  body { padding: 16px; }
+  main { max-width: 1000px; margin: 0 auto; }
+  header { display: flex; justify-content: space-between; align-items: baseline; }
+  h1 { font-size: 20px; margin: 0 0 8px; }
+  h2 { font-size: 15px; margin: 0 0 8px; }
+  a { color: var(--accent); }
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px; margin-top: 12px; }
+  label { display: block; margin-top: 8px; font-size: 13px; color: var(--dim); }
+  input[type=text], input[type=number] { width: 100%; max-width: 360px; margin-top: 4px; padding: 9px; font-size: 16px;
+    border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--text); }
+  input[type=file] { margin-top: 6px; color: var(--text); max-width: 100%; }
+  .btn { padding: 10px 14px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg);
+    color: var(--text); font-size: 15px; margin: 8px 8px 0 0; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .muted { color: var(--dim); font-size: 13px; }
+  #status { margin-top: 8px; font-size: 14px; }
+  .scroll { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; font-size: 13px; font-variant-numeric: tabular-nums; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  th { color: var(--dim); font-weight: 600; }
+  .bad { color: var(--bad); } .good { color: var(--good); }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Match photos to your drive</h1>
+    <a href="index.html">&larr; Tracker</a>
+  </header>
+  <p class="muted">Pick photos. Each one's capture time is read from the file and matched to your GPS track,
+    interpolating between the two closest seconds. Nothing is uploaded; photos stay on this device.</p>
+
+  <section>
+    <h2>1. Photos</h2>
+    <input id="photos" type="file" accept="image/*,.heic,.heif,.dng,.cr2,.cr3,.nef,.arw" multiple>
+    <label>Camera clock correction, seconds (add to photo time; use if a camera's clock was off)
+      <input id="offset" type="number" value="0" step="1">
+    </label>
+    <label>Time zone for photos that don't record one, e.g. -05:00 (blank = this device's zone)
+      <input id="tz" type="text" placeholder="-05:00">
+    </label>
+  </section>
+
+  <section>
+    <h2>2. GPS track</h2>
+    <button class="btn" id="fromSheet">Load from Google Sheet</button>
+    <span class="muted">uses the URL and secret saved on the Tracker page</span>
+    <label>…or a CSV downloaded from the Sheet (File › Download › CSV)
+      <input id="csv" type="file" accept=".csv,text/csv">
+    </label>
+    <label>Flag matches when the nearest GPS point is more than this many seconds away
+      <input id="maxgap" type="number" value="30" min="1">
+    </label>
+  </section>
+
+  <section>
+    <button class="btn primary" id="run">Match</button>
+    <button class="btn" id="dlcsv" disabled>Download matches (CSV)</button>
+    <button class="btn" id="dlgpx" disabled>Download track (GPX)</button>
+    <div id="status" class="muted"></div>
+  </section>
+
+  <section class="scroll" id="results" hidden>
+    <table>
+      <thead><tr><th>Photo</th><th>Taken</th><th>Lat</th><th>Lon</th><th>Gap</th><th>Speed</th><th>Photo's own GPS</th><th></th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </section>
+</main>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  let track = [];      // [{t, lat, lon, spd, alt, trip}] sorted by t
+  let matches = [];
+  const cfg = (() => { try { return JSON.parse(localStorage.getItem('ct.cfg')) || {}; } catch { return {}; } })();
+  const status = (m, cls = 'muted') => { $('status').textContent = m; $('status').className = cls; };
+
+  // ---- Photo times ----
+  // EXIF DateTimeOriginal has no zone. iPhones add OffsetTimeOriginal; most other cameras don't.
+  function parseExifTime(raw, offset, subsec, tzFallback) {
+    if (!raw) return null;
+    const m = String(raw).match(/(\d{4})[:-](\d{2})[:-](\d{2})[ T](\d{2}):(\d{2}):(\d{2})/);
+    if (!m) return null;
+    const ms = subsec ? Math.round(Number('0.' + String(subsec).replace(/\D/g, '')) * 1000) : 0;
+    const zone = offset || tzFallback;
+    if (zone && /^[+-]\d{2}:?\d{2}$/.test(zone.trim())) {
+      const z = zone.trim().replace(/^([+-]\d{2})(\d{2})$/, '$1:$2');
+      return Date.parse(`${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:${m[6]}${z}`) + ms;
+    }
+    return new Date(+m[1], m[2] - 1, +m[3], +m[4], +m[5], +m[6], ms).getTime();
+  }
+
+  async function readPhotos() {
+    const files = [...$('photos').files];
+    const shift = (Number($('offset').value) || 0) * 1000;
+    const tz = $('tz').value.trim();
+    const out = [];
+    for (const f of files) {
+      let t = null, gps = null, src = 'EXIF';
+      try {
+        const x = await exifr.parse(f, { reviveValues: false, gps: true, pick: [
+          'DateTimeOriginal', 'CreateDate', 'OffsetTimeOriginal', 'OffsetTime', 'SubSecTimeOriginal',
+          'GPSLatitude', 'GPSLongitude', 'GPSLatitudeRef', 'GPSLongitudeRef', 'latitude', 'longitude'] });
+        if (x) {
+          t = parseExifTime(x.DateTimeOriginal || x.CreateDate, x.OffsetTimeOriginal || x.OffsetTime, x.SubSecTimeOriginal, tz);
+          if (typeof x.latitude === 'number') gps = [x.latitude, x.longitude];
+        }
+      } catch {}
+      if (t == null) { t = f.lastModified; src = 'file date'; }
+      out.push({ name: f.name, t: t + shift, src, gps });
+    }
+    return out.sort((a, b) => a.t - b.t);
+  }
+
+  // ---- Track loading ----
+  async function loadFromSheet(from, to) {
+    if (!cfg.url) throw new Error('No Apps Script URL saved. Set it on the Tracker page first.');
+    const u = `${cfg.url}?secret=${encodeURIComponent(cfg.secret || '')}&from=${from}&to=${to}`;
+    const res = await fetch(u);
+    const out = await res.json();
+    if (!out.ok) throw new Error(out.error || 'Sheet returned an error');
+    return out.points;
+  }
+
+  function parseCsv(text) {
+    const lines = text.trim().split(/\r?\n/);
+    const head = splitCsv(lines.shift()).map(h => h.trim().toLowerCase());
+    const col = n => head.indexOf(n);
+    const iMs = col('unix_ms'), iIso = col('time_utc'), iLat = col('lat'), iLon = col('lon'),
+          iSpd = col('speed_mph'), iAlt = col('altitude_m'), iTrip = col('trip');
+    if (iLat < 0 || iLon < 0 || (iMs < 0 && iIso < 0)) throw new Error('CSV needs lat, lon and unix_ms or time_utc columns.');
+    return lines.map(l => {
+      const c = splitCsv(l);
+      const t = iMs >= 0 && c[iMs] ? Number(c[iMs]) : Date.parse(c[iIso]);
+      return { t, lat: Number(c[iLat]), lon: Number(c[iLon]),
+        spd: iSpd >= 0 ? c[iSpd] : '', alt: iAlt >= 0 ? c[iAlt] : '', trip: iTrip >= 0 ? c[iTrip] : '' };
+    }).filter(p => isFinite(p.t) && isFinite(p.lat) && isFinite(p.lon) && p.trip !== 'TEST');
+  }
+  function splitCsv(line) {
+    const out = []; let cur = '', q = false;
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i];
+      if (q) { if (ch === '"' && line[i + 1] === '"') { cur += '"'; i++; } else if (ch === '"') q = false; else cur += ch; }
+      else if (ch === '"') q = true; else if (ch === ',') { out.push(cur); cur = ''; } else cur += ch;
+    }
+    out.push(cur); return out;
+  }
+
+  function cleanTrack(pts) {
+    const byT = new Map();
+    pts.forEach(p => byT.set(p.t, p)); // drop duplicate timestamps
+    return [...byT.values()].sort((a, b) => a.t - b.t);
+  }
+
+  // ---- Matching ----
+  function locate(t, maxGapMs) {
+    if (!track.length) return null;
+    let lo = 0, hi = track.length - 1;
+    if (t <= track[0].t) return { ...track[0], gap: track[0].t - t, interp: false };
+    if (t >= track[hi].t) return { ...track[hi], gap: t - track[hi].t, interp: false };
+    while (hi - lo > 1) { const mid = (lo + hi) >> 1; (track[mid].t <= t ? lo = mid : hi = mid); }
+    const a = track[lo], b = track[hi];
+    const gap = Math.min(t - a.t, b.t - t);
+    if (b.t - a.t > maxGapMs * 2) {
+      const n = t - a.t <= b.t - t ? a : b;
+      return { ...n, gap, interp: false };
+    }
+    const f = (t - a.t) / (b.t - a.t);
+    return { t, lat: a.lat + (b.lat - a.lat) * f, lon: a.lon + (b.lon - a.lon) * f,
+      spd: a.spd, alt: a.alt, trip: a.trip, gap, interp: true };
+  }
+
+  const fmtGap = ms => ms < 1000 ? '<1 s' : ms < 120000 ? `${Math.round(ms / 1000)} s` : `${Math.round(ms / 60000)} min`;
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+  $('fromSheet').onclick = async () => {
+    try {
+      const photos = await readPhotos();
+      let from, to;
+      if (photos.length) { from = photos[0].t - 3600e3; to = photos[photos.length - 1].t + 3600e3; }
+      else { to = Date.now(); from = to - 7 * 86400e3; }
+      status('Loading track from Sheet…');
+      track = cleanTrack(await loadFromSheet(from, to));
+      $('dlgpx').disabled = !track.length;
+      status(`Loaded ${track.length} GPS points` + (photos.length ? ' around your photos.' : ' from the last 7 days.'));
+    } catch (e) { status(e.message, 'bad'); }
+  };
+
+  $('csv').onchange = async () => {
+    try {
+      track = cleanTrack(parseCsv(await $('csv').files[0].text()));
+      $('dlgpx').disabled = !track.length;
+      status(`Loaded ${track.length} GPS points from CSV.`);
+    } catch (e) { status(e.message, 'bad'); }
+  };
+
+  $('run').onclick = async () => {
+    if (!$('photos').files.length) return status('Pick some photos first.', 'bad');
+    if (!track.length) return status('Load a GPS track first.', 'bad');
+    const maxGap = (Number($('maxgap').value) || 30) * 1000;
+    const photos = await readPhotos();
+    matches = photos.map(p => ({ ...p, hit: locate(p.t, maxGap), maxGap }));
+    const rows = matches.map(m => {
+      const h = m.hit, ok = h && h.gap <= m.maxGap;
+      const map = h ? `https://maps.apple.com/?ll=${h.lat.toFixed(6)},${h.lon.toFixed(6)}&q=${encodeURIComponent(m.name)}` : '';
+      return `<tr>
+        <td>${esc(m.name)}</td>
+        <td>${new Date(m.t).toLocaleString()}${m.src !== 'EXIF' ? ' <span class="bad">(file date)</span>' : ''}</td>
+        <td>${h ? h.lat.toFixed(6) : '–'}</td><td>${h ? h.lon.toFixed(6) : '–'}</td>
+        <td class="${ok ? 'good' : 'bad'}">${h ? fmtGap(h.gap) : '–'}</td>
+        <td>${h && h.spd !== '' && h.spd != null ? h.spd + ' mph' : '–'}</td>
+        <td>${m.gps ? m.gps.map(v => v.toFixed(5)).join(', ') : '–'}</td>
+        <td>${map ? `<a href="${map}" target="_blank" rel="noopener">map</a>` : ''}</td></tr>`;
+    });
+    $('rows').innerHTML = rows.join('');
+    $('results').hidden = false;
+    $('dlcsv').disabled = false;
+    const good = matches.filter(m => m.hit && m.hit.gap <= m.maxGap).length;
+    status(`${good} of ${matches.length} photos matched within ${maxGap / 1000} s of a GPS point.`, good ? 'good' : 'bad');
+  };
+
+  function download(name, text, type) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([text], { type }));
+    a.download = name; a.click();
+  }
+
+  $('dlcsv').onclick = () => {
+    const q = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const head = 'photo,taken_utc,time_source,lat,lon,gap_seconds,interpolated,speed_mph,trip,photo_own_lat,photo_own_lon,within_threshold';
+    const body = matches.map(m => {
+      const h = m.hit;
+      return [q(m.name), new Date(m.t).toISOString(), m.src, h ? h.lat.toFixed(7) : '', h ? h.lon.toFixed(7) : '',
+        h ? (h.gap / 1000).toFixed(1) : '', h ? h.interp : '', h ? h.spd ?? '' : '', h ? q(h.trip) : '',
+        m.gps ? m.gps[0] : '', m.gps ? m.gps[1] : '', h ? h.gap <= m.maxGap : false].join(',');
+    });
+    download('photo-matches.csv', [head, ...body].join('\n'), 'text/csv');
+  };
+
+  $('dlgpx').onclick = () => {
+    const pts = track.map(p =>
+      `<trkpt lat="${p.lat}" lon="${p.lon}">${p.alt !== '' && p.alt != null ? `<ele>${p.alt}</ele>` : ''}<time>${new Date(p.t).toISOString()}</time></trkpt>`);
+    const gpx = `<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" creator="Car Tracker" xmlns="http://www.topografix.com/GPX/1/1">
+<trk><name>Car Tracker</name><trkseg>
+${pts.join('\n')}
+</trkseg></trk></gpx>`;
+    download('track.gpx', gpx, 'application/gpx+xml');
+  };
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,267 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0e1116">
+<title>Car Tracker</title>
+<style>
+  :root {
+    --bg: #0e1116; --panel: #171b22; --line: #262c36; --text: #e8ecf1; --dim: #8b95a3;
+    --go: #1f9d55; --stop: #c53030; --warn: #d69e2e; --accent: #4c8dff;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text);
+    font: 16px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  body { padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom)); }
+  main { max-width: 520px; margin: 0 auto; }
+  header { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 12px; }
+  h1 { font-size: 20px; margin: 0; }
+  header a { color: var(--accent); text-decoration: none; font-size: 15px; }
+  #toggle { width: 100%; padding: 28px 0; font-size: 26px; font-weight: 700; border: 0;
+    border-radius: 18px; color: #fff; background: var(--go); }
+  #toggle.on { background: var(--stop); }
+  #banner { margin: 12px 0; padding: 10px 12px; border-radius: 10px; font-size: 14px; display: none; }
+  #banner.show { display: block; }
+  #banner.warn { background: #3a2f12; color: #f6d58a; }
+  #banner.err { background: #3b1414; color: #ffb4b4; }
+  #banner.ok { background: #12301f; color: #9be3b8; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
+  .tile { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+  .tile .k { color: var(--dim); font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+  .tile .v { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .tile.wide { grid-column: span 2; }
+  .tile .v.small { font-size: 15px; font-weight: 500; }
+  details { margin-top: 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+  summary { cursor: pointer; font-weight: 600; }
+  label { display: block; margin-top: 10px; font-size: 13px; color: var(--dim); }
+  input { width: 100%; margin-top: 4px; padding: 10px; font-size: 16px; border-radius: 8px;
+    border: 1px solid var(--line); background: var(--bg); color: var(--text); }
+  .row { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+  .btn { flex: 1; padding: 12px; border-radius: 10px; border: 1px solid var(--line);
+    background: var(--bg); color: var(--text); font-size: 15px; }
+  .muted { color: var(--dim); font-size: 13px; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Car Tracker</h1>
+    <a href="match.html">Match photos &rarr;</a>
+  </header>
+
+  <button id="toggle">Start</button>
+  <div id="banner"></div>
+
+  <div class="grid">
+    <div class="tile"><div class="k">Speed</div><div class="v" id="speed">–</div></div>
+    <div class="tile"><div class="k">GPS accuracy</div><div class="v" id="acc">–</div></div>
+    <div class="tile"><div class="k">Points this trip</div><div class="v" id="count">0</div></div>
+    <div class="tile"><div class="k">Waiting to upload</div><div class="v" id="queued">0</div></div>
+    <div class="tile wide"><div class="k">Position</div><div class="v small" id="pos">–</div></div>
+    <div class="tile wide"><div class="k">Last upload</div><div class="v small" id="sync">never</div></div>
+  </div>
+
+  <details id="settings">
+    <summary>Settings</summary>
+    <label>Apps Script web app URL
+      <input id="url" type="url" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off">
+    </label>
+    <label>Secret (must match SECRET in the script)
+      <input id="secret" type="text" autocomplete="off" autocapitalize="off">
+    </label>
+    <div class="row">
+      <button class="btn" id="save">Save</button>
+      <button class="btn" id="test">Send test point</button>
+    </div>
+    <div class="row">
+      <button class="btn" id="flush">Upload now</button>
+      <button class="btn" id="exportq">Download unsent (CSV)</button>
+    </div>
+    <p class="muted">Keep this page open with the screen on while you drive. iPhone stops
+      GPS for websites when the screen locks or you switch apps. Points are kept on the phone
+      until the Sheet confirms it got them, so dead zones don't lose data.</p>
+  </details>
+</main>
+
+<script>
+(() => {
+  const SAMPLE_MS = 1000;        // one point per second
+  const UPLOAD_MS = 15000;       // batch upload interval
+  const MAX_BATCH = 500;
+  const STALE_FIX_MS = 5000;     // skip a second if the newest fix is older than this
+  const QKEY = 'ct.queue', CKEY = 'ct.cfg';
+
+  const $ = id => document.getElementById(id);
+  const ui = { toggle: $('toggle'), banner: $('banner'), speed: $('speed'), acc: $('acc'),
+    count: $('count'), queued: $('queued'), pos: $('pos'), sync: $('sync') };
+
+  const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
+  const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
+
+  let cfg = load(CKEY, { url: '', secret: '' });
+  // Setup link: index.html#secret=...&url=... saves settings, then drops them from the address bar.
+  // The part after # is never sent to any server.
+  if (location.hash.length > 1) {
+    const h = new URLSearchParams(location.hash.slice(1));
+    if (h.has('secret') || h.has('url')) {
+      cfg = { url: h.get('url') || cfg.url, secret: h.get('secret') || cfg.secret };
+      save(CKEY, cfg);
+      history.replaceState(null, '', location.pathname);
+    }
+  }
+  let queue = load(QKEY, []);
+  let watchId = null, sampleTimer = null, uploadTimer = null, wakeLock = null;
+  let lastFix = null, lastSampledFixTs = 0, tripId = null, tripCount = 0, uploading = false;
+
+  $('url').value = cfg.url; $('secret').value = cfg.secret;
+  if (!cfg.url) $('settings').open = true;
+
+  function banner(msg, kind = 'warn') {
+    ui.banner.textContent = msg;
+    ui.banner.className = msg ? `show ${kind}` : '';
+  }
+
+  function render() {
+    ui.count.textContent = tripCount;
+    ui.queued.textContent = queue.length;
+    if (lastFix) {
+      const c = lastFix.coords;
+      ui.acc.textContent = `±${Math.round(c.accuracy)} m`;
+      ui.speed.textContent = c.speed == null || c.speed < 0 ? '–' : `${Math.round(c.speed * 2.23694)} mph`;
+      ui.pos.textContent = `${c.latitude.toFixed(6)}, ${c.longitude.toFixed(6)}`;
+    }
+  }
+
+  // ---- GPS ----
+  function onFix(p) { lastFix = p; render(); }
+  function onGpsError(e) {
+    const msgs = { 1: 'Location permission denied. Settings › Privacy & Security › Location Services › Safari Websites › While Using.',
+                   2: 'GPS position unavailable. Waiting…', 3: 'GPS timed out. Waiting…' };
+    banner(msgs[e.code] || e.message, e.code === 1 ? 'err' : 'warn');
+    if (e.code === 1) stop();
+  }
+
+  function sample() {
+    if (!lastFix) { banner('Waiting for first GPS fix…'); return; }
+    const now = Date.now();
+    const age = now - lastFix.timestamp;
+    if (age > STALE_FIX_MS) { banner(`GPS fix is ${Math.round(age / 1000)}s old. Waiting for signal…`); return; }
+    if (ui.banner.classList.contains('warn')) banner('');
+    const c = lastFix.coords;
+    queue.push({
+      id: `${tripId}-${now}`,
+      t: now,                                   // when this sample was taken (ms)
+      ft: lastFix.timestamp,                    // when the GPS fix was produced (ms)
+      lat: +c.latitude.toFixed(7), lon: +c.longitude.toFixed(7),
+      acc: round1(c.accuracy), alt: round1(c.altitude), altAcc: round1(c.altitudeAccuracy),
+      spd: c.speed == null || c.speed < 0 ? null : round1(c.speed * 2.23694),
+      hdg: c.heading == null || isNaN(c.heading) ? null : Math.round(c.heading),
+      dup: lastFix.timestamp === lastSampledFixTs,  // same fix as last second (no new GPS reading)
+      trip: tripId,
+    });
+    lastSampledFixTs = lastFix.timestamp;
+    tripCount++;
+    save(QKEY, queue);
+    render();
+  }
+  const round1 = v => v == null ? null : Math.round(v * 10) / 10;
+
+  // ---- Upload ----
+  async function upload() {
+    if (uploading || !queue.length) return;
+    if (!cfg.url) { ui.sync.textContent = 'No Apps Script URL set (see Settings)'; return; }
+    uploading = true;
+    const batch = queue.slice(0, MAX_BATCH);
+    try {
+      const res = await fetch(cfg.url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' }, // avoids a CORS preflight Apps Script can't answer
+        body: JSON.stringify({ secret: cfg.secret, device: navigator.userAgent.slice(0, 80), points: batch }),
+      });
+      const out = await res.json();
+      if (!out.ok) throw new Error(out.error || 'Script returned an error');
+      const sent = new Set(batch.map(p => p.id));
+      queue = queue.filter(p => !sent.has(p.id));
+      save(QKEY, queue);
+      ui.sync.textContent = `${new Date().toLocaleTimeString()} · ${out.added} rows`;
+    } catch (e) {
+      ui.sync.textContent = `Failed ${new Date().toLocaleTimeString()}: ${e.message}. Will retry.`;
+    } finally {
+      uploading = false;
+      render();
+      if (queue.length > MAX_BATCH) setTimeout(upload, 500);
+    }
+  }
+
+  // ---- Screen wake lock ----
+  async function lockScreen() {
+    if (!('wakeLock' in navigator)) { banner('This browser cannot keep the screen on. Set Auto-Lock to Never while driving.'); return; }
+    try { wakeLock = await navigator.wakeLock.request('screen'); }
+    catch { banner('Could not keep the screen awake. Set Auto-Lock to Never while driving.'); }
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') {
+      if (watchId != null) { lockScreen(); banner('Back on the page. Tracking resumed (there may be a gap).', 'warn'); }
+      upload();
+    }
+  });
+
+  // ---- Start / stop ----
+  function start() {
+    if (!('geolocation' in navigator)) { banner('This browser has no GPS access.', 'err'); return; }
+    tripId = new Date().toISOString().replace(/[-:]/g, '').slice(0, 15); // e.g. 20261203T142201
+    tripCount = 0; lastFix = null;
+    watchId = navigator.geolocation.watchPosition(onFix, onGpsError,
+      { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 });
+    sampleTimer = setInterval(sample, SAMPLE_MS);
+    uploadTimer = setInterval(upload, UPLOAD_MS);
+    lockScreen();
+    ui.toggle.textContent = 'Stop'; ui.toggle.classList.add('on');
+    banner('Waiting for first GPS fix…');
+    render();
+  }
+  function stop() {
+    if (watchId != null) navigator.geolocation.clearWatch(watchId);
+    clearInterval(sampleTimer); clearInterval(uploadTimer);
+    watchId = null;
+    if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
+    ui.toggle.textContent = 'Start'; ui.toggle.classList.remove('on');
+    banner(`Trip ${tripId} stopped. ${tripCount} points.`, 'ok');
+    upload();
+  }
+  ui.toggle.onclick = () => watchId == null ? start() : stop();
+
+  // ---- Settings ----
+  $('save').onclick = () => {
+    cfg = { url: $('url').value.trim(), secret: $('secret').value.trim() };
+    save(CKEY, cfg); banner('Settings saved.', 'ok');
+  };
+  $('flush').onclick = upload;
+  $('test').onclick = async () => {
+    cfg = { url: $('url').value.trim(), secret: $('secret').value.trim() }; save(CKEY, cfg);
+    const now = Date.now();
+    queue.push({ id: `test-${now}`, t: now, ft: now, lat: 0, lon: 0, acc: null, alt: null, altAcc: null,
+      spd: null, hdg: null, dup: false, trip: 'TEST' });
+    save(QKEY, queue);
+    await upload();
+    banner(queue.some(p => p.trip === 'TEST') ? 'Test failed. Check the URL and secret.' : 'Test row reached the Sheet (trip = TEST). Delete it whenever.',
+      queue.some(p => p.trip === 'TEST') ? 'err' : 'ok');
+  };
+  $('exportq').onclick = () => {
+    const head = 'id,time_utc,lat,lon,accuracy_m,speed_mph,heading_deg,trip\n';
+    const rows = queue.map(p => [p.id, new Date(p.t).toISOString(), p.lat, p.lon, p.acc, p.spd, p.hdg, p.trip].join(','));
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([head + rows.join('\n')], { type: 'text/csv' }));
+    a.download = `unsent-${Date.now()}.csv`; a.click();
+  };
+
+  window.addEventListener('online', upload);
+  render();
+  if (queue.length) upload();
+})();
+</script>
+</body>
+</html>
