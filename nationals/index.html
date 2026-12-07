@@ -8,7 +8,7 @@
 <!-- Link previews (Facebook, Messenger, iMessage, X). og.png is rebuilt from the live map by .github/workflows/nationals-share-image.yml -->
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://home.esemay.com/nationals/">
-<meta property="og:title" content="Help Daphne on the Road to Nationals!">
+<meta property="og:title" content="Help Daphne on the way to Nationals!">
 <meta property="og:description" content="Pick a state, donate that amount, and help Daphne get to Nationals.">
 <meta property="og:image" content="https://home.esemay.com/nationals/og.png">
 <meta property="og:image:width" content="1200">
@@ -30,7 +30,7 @@
   .card { background: var(--paper); border-radius: 14px; box-shadow: 0 2px 10px rgba(0,0,0,.08); padding: 20px; }
   header { text-align: center; position: relative; }
   .kicker { font-family: Oswald, sans-serif; color: var(--blue); letter-spacing: .08em; text-transform: uppercase; font-size: 1.1rem; margin: 0; }
-  .kicker b { font-family: Pacifico, cursive; text-transform: none; letter-spacing: 0; font-weight: 400; color: var(--navy); font-size: 1.4rem; margin-left: .3em; }
+  .kicker b { font-family: Pacifico, cursive; text-transform: none; letter-spacing: 0; font-weight: 400; color: var(--navy); font-size: 1.4rem; margin: 0 .25em; }
   h1 { font-family: Pacifico, cursive; font-weight: 400; color: var(--blue); font-size: clamp(2.2rem, 7vw, 4rem); margin: 0; line-height: 1.2; }
   .sub { font-family: Oswald, sans-serif; color: var(--red); text-transform: uppercase; letter-spacing: .06em; margin: .3rem 0 0; }
   .fw { position: absolute; top: -6px; width: 90px; opacity: .9; }
@@ -126,8 +126,8 @@
     <header>
       <svg class="fw l" viewBox="-50 -50 100 100" aria-hidden="true"></svg>
       <svg class="fw r" viewBox="-50 -50 100 100" aria-hidden="true"></svg>
-      <p class="kicker">Help us on the <b id="athlete">Daphne</b></p>
-      <h1>Road to Nationals!</h1>
+      <p class="kicker">Help <b id="athlete">Daphne</b> on the way to</p>
+      <h1>Nationals!</h1>
       <p class="sub">Choose a state to choose a donation amount</p>
     </header>
 
@@ -220,7 +220,7 @@ function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return {'&
 function start() {
   F = window.FUNDRAISER;
   document.getElementById('athlete').textContent = F.athlete;
-  document.title = 'Road to Nationals: help ' + F.athlete;
+  document.title = 'Help ' + F.athlete + ' on the way to Nationals!';
 
   // Accept claims for state names in any letter case.
   var claims = {};
