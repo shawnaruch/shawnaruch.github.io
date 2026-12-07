@@ -37,7 +37,7 @@ window.FUNDRAISER = {
     "Rhode Island": ["Aunt Bethie"],
     "Connecticut": ["Aunt Bethie"],
     "Florida": ["Deena", "Juju"],
-    "New York": ["Rachel G"],
+    "New York": ["Rachel G", "Lauren"],
     "Missouri": ["Rachel G"],
     "Kentucky": ["Bruce"],
     "California": ["Sara"],
