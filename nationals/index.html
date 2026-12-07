@@ -35,8 +35,10 @@
   #map { width: 100%; height: auto; display: block; margin-top: 10px; }
   .st { fill: #fff; stroke: var(--line); stroke-width: .8; cursor: pointer; transition: fill .15s; }
   .st:hover, .st.sel { fill: #fdf1c7; }
-  .st.taken { fill: var(--teal); stroke: var(--teal-dark); cursor: default; }
-  .st.taken:hover { fill: #49b39b; }
+  .st.taken { fill: var(--teal); stroke: var(--teal-dark); }
+  .st.taken:hover, .st.taken.sel { fill: #5cc0a8; }
+  .st.taken.multi { fill: #2b8f78; }
+  .st.taken.multi:hover, .st.taken.multi.sel { fill: #3aa58c; }
   .num { font-family: Oswald, sans-serif; font-weight: 600; font-size: 17px; text-anchor: middle; dominant-baseline: central; pointer-events: none; }
   .num.odd { fill: var(--blue); } .num.even { fill: var(--red); }
   .num.small { font-size: 13px; }
@@ -80,7 +82,7 @@
 
     <div class="progress">
       <div class="bar"><i id="barfill"></i></div>
-      <div class="stats"><span><b id="raised">$0</b> raised of <b id="goal">$0</b></span><span><b id="count">0</b> of 50 states taken</span></div>
+      <div class="stats"><span><b id="raised">$0</b> raised of <b id="goal">$0</b></span><span><b id="count">0</b> of 50 states have a supporter</span></div>
     </div>
 
     <svg id="map" viewBox="-5 0 1000 615" role="img" aria-label="Map of the United States with a donation amount on each state"></svg>
@@ -89,10 +91,10 @@
   <div class="panel">
     <div class="card" id="pick">
       <h2>Your state</h2>
-      <p class="empty">Tap any white state on the map, or pick one from the list. The number is the dollar amount.</p>
+      <p class="empty">Tap any state on the map, or pick one from the list. The number is the dollar amount. More than one person can pick the same state.</p>
     </div>
     <div class="card">
-      <h2>States still open</h2>
+      <h2>States nobody has picked yet</h2>
       <div class="chips" id="open"></div>
     </div>
   </div>
@@ -149,7 +151,9 @@ function start() {
   Object.keys(F.AMOUNTS).forEach(function (n) { byLower[n.toLowerCase()] = n; });
   Object.keys(F.CLAIMS || {}).forEach(function (k) {
     var n = byLower[k.trim().toLowerCase()];
-    if (n && F.CLAIMS[k]) claims[n] = String(F.CLAIMS[k]).trim();
+    var v = F.CLAIMS[k];
+    var list = (Array.isArray(v) ? v : [v]).map(function (x) { return String(x == null ? '' : x).trim(); }).filter(Boolean);
+    if (n && list.length) claims[n] = (claims[n] || []).concat(list);
   });
   F.claims = claims;
 
@@ -189,13 +193,18 @@ function refresh() {
   var raised = 0, taken = 0, goal = 0;
   var open = [], thanks = [];
   Object.keys(F.AMOUNTS).forEach(function (name) {
-    var amt = F.AMOUNTS[name], who = F.claims[name], e = els[name];
+    var amt = F.AMOUNTS[name], list = F.claims[name] || [], e = els[name], who = list.length > 0;
     goal += amt;
-    if (who) { raised += amt; taken++; thanks.push([who, name, amt]); } else open.push([name, amt]);
+    if (who) { raised += amt * list.length; taken++; list.forEach(function (p) { thanks.push([p, name, amt]); }); }
+    else open.push([name, amt]);
     if (!e) return;
-    e.path.classList.toggle('taken', !!who);
-    e.num.classList.toggle('taken-num', !!who && !e.small);
-    e.who.textContent = who ? (who.length > 14 ? who.slice(0, 13) + '…' : who) : '';
+    e.path.classList.toggle('taken', who);
+    e.path.classList.toggle('multi', list.length > 1);
+    e.num.classList.toggle('taken-num', who && !e.small);
+    var label = '';
+    if (list.length === 1) label = list[0].length > 14 ? list[0].slice(0, 13) + '…' : list[0];
+    else if (list.length > 1) label = list.length + ' people';
+    e.who.textContent = label;
     if (!e.small) {
       var y0 = +e.num.getAttribute('data-y');
       e.num.setAttribute('y', who ? y0 - 6 : y0);
@@ -203,14 +212,15 @@ function refresh() {
     }
   });
   document.getElementById('raised').textContent = money(raised);
+  if (F.goal) goal = F.goal;
   document.getElementById('goal').textContent = money(goal);
   document.getElementById('count').textContent = taken;
-  setTimeout(function () { document.getElementById('barfill').style.width = (100 * raised / goal) + '%'; }, 50);
+  setTimeout(function () { document.getElementById('barfill').style.width = Math.min(100, 100 * raised / goal) + '%'; }, 50);
 
   open.sort(function (a, b) { return a[1] - b[1]; });
   document.getElementById('open').innerHTML = open.length
     ? open.map(function (o) { return '<button class="chip" data-s="' + esc(o[0]) + '">' + esc(o[0]) + ' <b>$' + o[1] + '</b></button>'; }).join('')
-    : '<p>Every state is taken. Wow. Thank you!</p>';
+    : '<p>Every state has a supporter. Wow. Thank you! You can still pick any state on the map.</p>';
   document.querySelectorAll('#open .chip').forEach(function (b) {
     b.addEventListener('click', function () { choose(b.getAttribute('data-s')); document.getElementById('pick').scrollIntoView({ behavior: 'smooth', block: 'center' }); });
   });
@@ -220,25 +230,25 @@ function refresh() {
   thanks.forEach(function (t) { (people[t[0]] = people[t[0]] || []).push(t[1]); });
   var names = Object.keys(people).sort();
   document.getElementById('thanks').innerHTML = names.length
-    ? names.map(function (n) { return '<li>' + esc(n) + ' <span>(' + people[n].map(esc).join(', ') + ')</span></li>'; }).join('')
+    ? names.map(function (n) {
+        var c = {}; people[n].forEach(function (s) { c[s] = (c[s] || 0) + 1; });
+        var parts = Object.keys(c).map(function (s) { return esc(s) + (c[s] > 1 ? ' ×' + c[s] : ''); });
+        return '<li>' + esc(n) + ' <span>(' + parts.join(', ') + ')</span></li>';
+      }).join('')
     : '<li><span>Be the first!</span></li>';
 }
 
 function choose(name) {
   if (selected && els[selected]) els[selected].path.classList.remove('sel');
   selected = name;
-  var amt = F.AMOUNTS[name], who = F.claims[name], box = document.getElementById('pick');
-  if (who) {
-    box.innerHTML = '<h2>Your state</h2><div class="state-name">' + esc(name) + '</div>' +
-      '<p>Already taken by <b>' + esc(who) + '</b>. Thank you! Pick another white state.</p>';
-    return;
-  }
+  var amt = F.AMOUNTS[name], list = F.claims[name] || [], box = document.getElementById('pick');
   els[name].path.classList.add('sel');
   var note = F.athlete + ' Road to Nationals - ' + name;
   var html = '<h2>Your state</h2><div class="state-name">' + esc(name) + '</div><div class="amt">$' + amt + '</div><div class="btns">';
   if (F.venmo) html += '<a class="btn venmo" target="_blank" rel="noopener" href="https://venmo.com/' + encodeURIComponent(F.venmo) + '?txn=pay&amount=' + amt + '&note=' + encodeURIComponent(note) + '">Pay $' + amt + ' with Venmo</a>';
   if (F.paypal) html += '<a class="btn paypal" target="_blank" rel="noopener" href="https://paypal.me/' + encodeURIComponent(F.paypal) + '/' + amt + 'USD">Pay $' + amt + ' with PayPal</a>';
   html += '</div>';
+  if (list.length) html += '<p class="note">Already supported by <b>' + list.map(esc).join(', ') + '</b>. You can pick it too!</p>';
   if (F.zelle) html += '<p class="note">Zelle: send $' + amt + ' to <b>' + esc(F.zelle) + '</b></p>';
   if (F.contactEmail) {
     var body = 'Hi! I would like ' + name + ' ($' + amt + ') for ' + F.athlete + '.\n\nName to put on the map: \nHow I paid: ';

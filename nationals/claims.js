@@ -2,9 +2,12 @@
 //  ROAD TO NATIONALS: THIS IS THE FILE YOU EDIT
 // ============================================================
 //  To give someone a state: add a line to CLAIMS below, like
-//      "Texas": "Grandpa Joe",
+//      "Texas": ["Grandpa Joe"],
+//  More than one person on the same state? Put them all in the brackets:
+//      "Texas": ["Grandpa Joe", "Aunt Sue", "Mike"],
+//  Each name counts as one donation of that state's amount.
 //  Save (commit) on GitHub and the map updates within a few minutes.
-//  To free a state up again, delete its line.
+//  To remove someone, delete their name (or the whole line).
 //  Spell the state name exactly as it appears in AMOUNTS.
 // ============================================================
 
@@ -17,15 +20,18 @@ window.FUNDRAISER = {
   zelle: "",          // phone or email shown as text for Zelle
   contactEmail: "",   // where "Claim this state" emails go so you can add them below
 
-  // Who has which state. "State name": "Name to show on the map"
+  // Fundraising goal shown on the progress bar. 1275 = every state once.
+  goal: 1275,
+
+  // Who has which state. "State name": ["Name", "Another name", ...]
   CLAIMS: {
-    "Arizona": "Chris",
-    "Illinois": "Chris",
-    "Pennsylvania": "Chris",
-    "New Jersey": "Chris",
-    "Louisiana": "Gigi",
-    "Maine": "Aunt Bettie",
-    "New Hampshire": "Aunt Bettie",
+    "Arizona": ["Chris"],
+    "Illinois": ["Chris"],
+    "Pennsylvania": ["Chris"],
+    "New Jersey": ["Chris"],
+    "Louisiana": ["Gigi"],
+    "Maine": ["Aunt Bettie"],
+    "New Hampshire": ["Aunt Bettie"],
   },
 
   // Dollar amount for each state (from the paper map).
