@@ -39,6 +39,10 @@
   .btn { font: inherit; font-weight: 600; border: 0; border-radius: 8px; padding: 8px 14px; background: var(--blue); color: #fff; cursor: pointer; }
   .btn.ghost { background: #e8e4da; color: #222; }
   button:disabled { opacity: .5; cursor: wait; }
+  .who { display: flex; align-items: center; gap: 8px; }
+  .pay { font: inherit; font-size: .8rem; font-weight: 700; border-radius: 99px; padding: 2px 10px; cursor: pointer; border: 1px solid #d9b3b3; background: #fbeaea; color: var(--red); }
+  .pay.yes { border-color: #9fd3c4; background: #e3f4ef; color: var(--teal); }
+  .owed { color: var(--red); }
 </style>
 </head>
 <body>
@@ -71,7 +75,11 @@ function parse(text) {
     var f = line.split('|').map(function (x) { return x.trim(); });
     var amt = parseInt(f[1], 10);
     if (!f[0] || !(amt > 0)) return;
-    states.push({ state: f[0], amount: amt, donors: (f[2] || '').split(',').map(function (x) { return x.trim(); }).filter(Boolean) });
+    var donors = (f[2] || '').split(',').map(function (x) { return x.trim(); }).filter(Boolean).map(function (x) {
+      var paid = /\s*\(paid\)\s*$/i.test(x);
+      return { name: x.replace(/\s*\(paid\)\s*$/i, '').trim(), paid: paid };
+    });
+    states.push({ state: f[0], amount: amt, donors: donors });
   });
   return states;
 }
@@ -94,26 +102,35 @@ function save(action, state, name) {
     .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || r.status); return j; }); })
     .then(function (j) {
       data = parse(j.text); busy = false; render();
-      status((action === 'add' ? 'Added ' : 'Removed ') + name + (action === 'add' ? ' to ' : ' from ') + state + '. The public map updates in a minute or two.', 'ok');
+      status({ add: 'Added ' + name + ' to ' + state + '. The public map updates in a minute or two.',
+               remove: 'Removed ' + name + ' from ' + state + '. The public map updates in a minute or two.',
+               paid: name + ' marked paid for ' + state + '.',
+               unpaid: name + ' marked not paid for ' + state + '.' }[action], 'ok');
     })
     .catch(function (e) { busy = false; render(); status('Not saved: ' + e.message, 'err'); });
 }
 
 function render() {
   var q = document.getElementById('q').value.trim().toLowerCase();
-  var total = 0, people = {}, taken = 0;
-  data.forEach(function (s) { total += s.amount * s.donors.length; if (s.donors.length) taken++; s.donors.forEach(function (d) { people[d] = 1; }); });
-  document.getElementById('sum').innerHTML = '<b>$' + total.toLocaleString() + '</b> raised · <b>' + taken + '</b> of ' + data.length + ' states · <b>' + Object.keys(people).length + '</b> people';
+  var total = 0, paid = 0, people = {}, taken = 0;
+  data.forEach(function (s) {
+    if (s.donors.length) taken++;
+    s.donors.forEach(function (d) { people[d.name] = 1; total += s.amount; if (d.paid) paid += s.amount; });
+  });
+  document.getElementById('sum').innerHTML = '<b>$' + total.toLocaleString() + '</b> pledged · <b>$' + paid.toLocaleString() + '</b> paid · <b class="owed">$' + (total - paid).toLocaleString() + '</b> owed<br>' +
+    '<b>' + taken + '</b> of ' + data.length + ' states · <b>' + Object.keys(people).length + '</b> people';
 
   var html = '';
   data.forEach(function (s, i) {
-    if (q && s.state.toLowerCase().indexOf(q) < 0 && !s.donors.some(function (d) { return d.toLowerCase().indexOf(q) >= 0; })) return;
+    if (q && s.state.toLowerCase().indexOf(q) < 0 && !s.donors.some(function (d) { return d.name.toLowerCase().indexOf(q) >= 0; })) return;
     html += '<div class="state' + (s.donors.length ? ' has' : '') + '" data-i="' + i + '">' +
       '<div class="top"><span class="name">' + esc(s.state) + '</span><span><span class="amt">$' + s.amount + '</span>' +
       (s.donors.length > 1 ? ' <span class="sub">× ' + s.donors.length + ' = $' + (s.amount * s.donors.length) + '</span>' : '') + '</span></div>';
     if (s.donors.length) {
       html += '<ul>' + s.donors.map(function (d, j) {
-        return '<li><span>' + esc(d) + '</span><button class="x" title="Remove" data-rm="' + j + '">×</button></li>';
+        return '<li><span>' + esc(d.name) + '</span><span class="who">' +
+          '<button class="pay' + (d.paid ? ' yes' : '') + '" data-pay="' + j + '">' + (d.paid ? 'Paid ✓' : 'Unpaid') + '</button>' +
+          '<button class="x" title="Remove" data-rm="' + j + '">×</button></span></li>';
       }).join('') + '</ul>';
     }
     html += '<button class="add">+ donor</button></div>';
@@ -124,8 +141,11 @@ function render() {
 document.getElementById('list').addEventListener('click', function (e) {
   var box = e.target.closest('.state'); if (!box || busy) return;
   var s = data[+box.getAttribute('data-i')];
-  if (e.target.hasAttribute('data-rm')) {
-    var name = s.donors[+e.target.getAttribute('data-rm')];
+  if (e.target.hasAttribute('data-pay')) {
+    var d = s.donors[+e.target.getAttribute('data-pay')];
+    save(d.paid ? 'unpaid' : 'paid', s.state, d.name);
+  } else if (e.target.hasAttribute('data-rm')) {
+    var name = s.donors[+e.target.getAttribute('data-rm')].name;
     if (confirm('Remove ' + name + ' from ' + s.state + '?')) save('remove', s.state, name);
   } else if (e.target.classList.contains('add')) {
     var form = document.createElement('form');

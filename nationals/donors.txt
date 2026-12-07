@@ -11,6 +11,8 @@ contact:
 
 # One line per state:  State | amount | donor, donor, ...
 # Each donor name counts as one donation of that amount. Names cannot contain "|" or ",".
+# Add " (paid)" after a name once that donation has come in, e.g. "Florida | 27 | Deena (paid), Juju".
+# The public map never shows "(paid)".
 Alabama | 22 |
 Alaska | 49 |
 Arizona | 48 | Chris

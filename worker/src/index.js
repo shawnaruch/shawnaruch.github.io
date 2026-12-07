@@ -11,7 +11,7 @@
 //                                 *service token* plus the INGEST_TOKEN secret.
 //   GET  /nationals/admin/        Road to Nationals donor admin (admins only)
 //   GET  /nationals/api/donors    current nationals/donors.txt from GitHub
-//   POST /nationals/api/donors    {action: "add"|"remove", state, name}: edits
+//   POST /nationals/api/donors    {action: "add"|"remove"|"paid"|"unpaid", state, name}: edits
 //                                 donors.txt and commits it to master, which
 //                                 republishes the public map on GitHub Pages.
 //
@@ -164,8 +164,11 @@ async function readDonors(env) {
   return { text: b64ToUtf8(j.content || ""), sha: j.sha };
 }
 
+// A donor who has paid is written "Name (paid)" in donors.txt.
+const PAID = /\s*\(paid\)\s*$/i;
+
 export function cleanName(name) {
-  return String(name ?? "").replace(/[|,\r\n]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 40);
+  return String(name ?? "").replace(/[|,\r\n]+/g, " ").replace(PAID, "").replace(/\s+/g, " ").trim().slice(0, 40);
 }
 
 // Returns the edited text, or throws with a message for the admin.
@@ -180,9 +183,16 @@ export function editDonors(text, action, state, name) {
   if (action === "add") {
     donors.push(name);
   } else {
-    const j = donors.indexOf(name);
+    // Prefer the entry whose paid mark already matches what we are changing.
+    const base = (d) => d.replace(PAID, "");
+    const isPaid = (d) => PAID.test(d);
+    let j = -1;
+    if (action === "paid") j = donors.findIndex((d) => base(d) === name && !isPaid(d));
+    if (action === "unpaid") j = donors.findIndex((d) => base(d) === name && isPaid(d));
+    if (j < 0) j = donors.findIndex((d) => base(d) === name);
     if (j < 0) throw new Error(`${name} is not on ${f[0]}.`);
-    donors.splice(j, 1);
+    if (action === "remove") donors.splice(j, 1);
+    else donors[j] = action === "paid" ? `${name} (paid)` : name;
   }
   lines[i] = `${f[0]} | ${f[1]} |` + (donors.length ? ` ${donors.join(", ")}` : "");
   return { text: lines.join("\n"), state: f[0] };
@@ -211,7 +221,7 @@ async function nationals(request, env, claims, url) {
   let body;
   try { body = await request.json(); } catch { return json({ error: "Bad JSON." }, 400); }
   const action = body?.action, name = cleanName(body?.name), state = String(body?.state ?? "");
-  if (action !== "add" && action !== "remove") return json({ error: "Unknown action." }, 400);
+  if (!["add", "remove", "paid", "unpaid"].includes(action)) return json({ error: "Unknown action." }, 400);
   if (!name) return json({ error: "Enter a name." }, 400);
 
   // Re-read and retry if someone else saved in between (GitHub answers 409).
@@ -220,7 +230,7 @@ async function nationals(request, env, claims, url) {
     try { cur = await readDonors(env); } catch (e) { return json({ error: e.message }, 502); }
     try { edit = editDonors(cur.text, action, state, name); } catch (e) { return json({ error: e.message }, 400); }
     const res = await ghFile(env, "PUT", {
-      message: `Nationals: ${action === "add" ? "add" : "remove"} ${name} ${action === "add" ? "to" : "from"} ${edit.state} (admin page)`,
+      message: `Nationals: ${{ add: `add ${name} to`, remove: `remove ${name} from`, paid: `${name} paid for`, unpaid: `${name} not paid for` }[action]} ${edit.state} (admin page)`,
       content: utf8ToB64(edit.text),
       sha: cur.sha,
       branch: GH_BRANCH,
