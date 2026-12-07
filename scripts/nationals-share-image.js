@@ -12,7 +12,7 @@ const IMAGES = [
   { file: 'og.png', mode: 'card', width: 1200, height: 630 },
   { file: 'instagram.png', mode: 'ig', width: 1080, height: 1350 },
 ];
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.txt': 'text/plain', '.png': 'image/png' };
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.txt': 'text/plain', '.png': 'image/png', '.svg': 'image/svg+xml', '.jpg': 'image/jpeg' };
 
 (async () => {
   const browser = await chromium.launch();

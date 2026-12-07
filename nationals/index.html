@@ -78,7 +78,7 @@
   ul.thanks li { break-inside: avoid; padding: 2px 0; }
   ul.thanks li span { color: var(--muted); font-size: .9rem; }
   footer { text-align: center; color: var(--muted); font-size: .85rem; margin: 18px 0 8px; }
-  .cta { display: none; }
+  .cta, .qr, .hero { display: none; }
 
   /* ?card: a 1200x630 layout used only to render the social share image (og.png). */
   body.card { width: 1200px; height: 630px; overflow: hidden; }
@@ -109,8 +109,22 @@
   body.ig .sub { font-size: 1.7rem; margin-top: 14px; }
   body.ig .progress { display: none; }
   body.ig #map { width: 990px; margin: 40px 0 0; order: 2; }
-  body.ig .cta { display: block; order: 3; margin: 46px 0 0; font-family: Oswald, sans-serif; font-size: 2.5rem; color: var(--navy);
-    text-align: center; letter-spacing: .02em; }
+  body.ig .qr { display: flex; order: 3; align-items: center; gap: 26px; margin-top: 40px; }
+  body.ig .qr img { width: 190px; height: 190px; border-radius: 12px; box-shadow: 0 0 0 6px #fff, 0 2px 12px rgba(0,0,0,.12); }
+  body.ig .qr b { display: block; font-family: Oswald, sans-serif; font-weight: 600; font-size: 3rem; color: var(--navy); line-height: 1.1; }
+  body.ig .qr span { display: block; font-family: Oswald, sans-serif; font-size: 1.6rem; color: var(--red); letter-spacing: .03em; margin-top: 6px; }
+
+  /* ?ig&photo: same, with Daphne's photo beside the title (rendered locally only; the photo is not published). */
+  body.ig.photo .wrap > .card:first-child { padding-top: 60px; }
+  body.ig.photo header { display: grid; grid-template-columns: 330px 1fr; column-gap: 34px; align-items: center; text-align: left; width: 980px; }
+  body.ig.photo .hero { display: block; grid-row: 1 / 4; width: 330px; height: 330px; border-radius: 50%; object-fit: cover;
+    box-shadow: 0 0 0 8px #fff, 0 0 0 14px var(--blue), 0 6px 20px rgba(0,0,0,.18); }
+  body.ig.photo .kicker { font-size: 1.75rem; }
+  body.ig.photo .kicker b { font-size: 2.3rem; }
+  body.ig.photo h1 { font-size: 5.6rem; }
+  body.ig.photo .sub { font-size: 1.35rem; }
+  body.ig.photo .fw.l { display: none; }
+  body.ig.photo .fw.r { top: auto; bottom: 60px; right: 60px; width: 150px; }
   body.ig .num { font-size: 21px; }
   body.ig .num.small { font-size: 15px; }
   body.ig .who { font-size: 12.5px; }
@@ -126,6 +140,7 @@
     <header>
       <svg class="fw l" viewBox="-50 -50 100 100" aria-hidden="true"></svg>
       <svg class="fw r" viewBox="-50 -50 100 100" aria-hidden="true"></svg>
+      <img class="hero" alt="">
       <p class="kicker">Help <b id="athlete">Daphne</b> on the way to</p>
       <h1>Nationals!</h1>
       <p class="sub">Choose a state to choose a donation amount</p>
@@ -137,6 +152,7 @@
     </div>
 
     <p class="cta">Pick your state: home.esemay.com/nationals</p>
+    <div class="qr"><img src="qr.svg" alt=""><div><b>Scan to pick<br>your state!</b><span>Every state is $1 to $50</span></div></div>
     <svg id="map" viewBox="-5 0 1000 615" role="img" aria-label="Map of the United States with a donation amount on each state"></svg>
   </div>
 
@@ -163,6 +179,10 @@
 <script>
 if (/[?&]card\b/.test(location.search)) document.body.classList.add('card');
 if (/[?&]ig\b/.test(location.search)) document.body.classList.add('ig');
+if (document.body.classList.contains('ig') && /[?&]photo\b/.test(location.search)) {
+  document.body.classList.add('photo');
+  document.querySelector('.hero').src = 'photo.jpg';
+}
 var BIG = document.body.classList.contains('ig');   // larger map labels need more room
 
 // All data lives in donors.txt. Load it fresh every time so updates show without waiting on the cache.
