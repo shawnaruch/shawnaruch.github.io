@@ -9,7 +9,9 @@
 //   PUT  /ingest/<name>           writers only: the GitHub Action (sensors, Nest)
 //                                 and the Mac mini (camera). Needs an Access
 //                                 *service token* plus the INGEST_TOKEN secret.
-//   GET  /nationals/admin/        Road to Nationals donor admin (admins only)
+//   GET  /nationals/admin/        Road to Nationals donor admin (admins only). Admins
+//                                 not marked "dashboard" in admins.txt can reach
+//                                 nothing else here (the nationals-only lock).
 //   GET  /nationals/api/donors    donors.txt (public repo) and paid.txt (private repo)
 //   POST /nationals/api/donors    {action: "add"|"remove"|"paid"|"unpaid", state, name}:
 //                                 add/remove edit donors.txt on master, which
@@ -248,21 +250,60 @@ export function editPaid(paidText, action, state, name) {
 }
 
 // Admins: one email per line in admins.txt (private repo), plus the optional
-// NATIONALS_ADMINS var. Cached briefly so each click does not re-read the file.
-let adminCache = { at: 0, list: "" };
-async function adminList(env) {
-  let fileList = "";
-  if (env.NATIONALS_GH_TOKEN) {
-    if (Date.now() - adminCache.at < 60 * 1000) fileList = adminCache.list;
-    else {
-      try {
-        const { text: t } = await readFile(env, "admins");
-        fileList = t.split("\n").map((l) => l.trim()).filter((l) => l && !l.startsWith("#")).join(",");
-        adminCache = { at: Date.now(), list: fileList };
-      } catch { fileList = adminCache.list; }   // keep the last good list if GitHub hiccups
-    }
+// NATIONALS_ADMINS var. A line may end with the word "dashboard":
+//     shawnaruch@gmail.com dashboard
+// Admins WITHOUT it are "nationals-only": they may use /nationals/ and nothing
+// else on this Worker, even if Cloudflare Access lets them sign in.
+// The list is cached for a minute, and the last good copy is kept in KV so a
+// GitHub outage never opens the dashboard to nationals-only accounts.
+export function parseAdmins(text) {
+  const admins = [], locked = [];
+  for (const raw of String(text || "").split("\n")) {
+    const line = raw.trim();
+    if (!line || line.startsWith("#")) continue;
+    const [email, ...flags] = line.split(/[\s,]+/);
+    const e = normalizeEmail(email);
+    if (!e) continue;
+    admins.push(e);
+    if (!flags.some((f) => f.toLowerCase() === "dashboard")) locked.push(e);
   }
-  return [env.NATIONALS_ADMINS || "", fileList].filter(Boolean).join(",");
+  return { admins, locked };
+}
+
+const ADMINS_KV_KEY = "nationals-admins.json";
+let adminCache = { at: 0, info: null };
+
+async function adminInfo(env) {
+  if (adminCache.info && Date.now() - adminCache.at < 60 * 1000) return adminCache.info;
+  let info = null;
+  if (env.NATIONALS_GH_TOKEN) {
+    try {
+      info = parseAdmins((await readFile(env, "admins")).text);
+      const saved = JSON.stringify(info);
+      if (env.HOME_DATA && (!adminCache.info || JSON.stringify(adminCache.info) !== saved)) {
+        await env.HOME_DATA.put(ADMINS_KV_KEY, saved);
+      }
+    } catch { info = null; }
+  }
+  if (!info && env.HOME_DATA) {
+    try { info = JSON.parse((await env.HOME_DATA.get(ADMINS_KV_KEY)) || "null"); } catch { info = null; }
+  }
+  if (!info) info = adminCache.info || { admins: [], locked: [] };
+  adminCache = { at: Date.now(), info };
+  return info;
+}
+
+async function adminList(env) {
+  const { admins } = await adminInfo(env);
+  return [env.NATIONALS_ADMINS || "", ...admins].filter(Boolean).join(",");
+}
+
+// True when this signed-in person may only use the nationals admin page.
+export async function isNationalsOnly(email, env) {
+  const e = normalizeEmail(email);
+  if (!e) return false;
+  const { locked } = await adminInfo(env);
+  return locked.includes(e);
 }
 
 async function nationals(request, env, claims, url) {
@@ -334,6 +375,12 @@ export default {
     const url = new URL(request.url);
     const claims = await verifyAccess(request, env);
     if (!claims) return text("Sign-in required.", 403);
+
+    // Nationals-only accounts never see the home dashboard or its data.
+    if (claims.email && !url.pathname.startsWith("/nationals/") && await isNationalsOnly(claims.email, env)) {
+      if (url.pathname === "/" || url.pathname === "/nationals") return Response.redirect(`${url.origin}/nationals/admin/`, 302);
+      return text("This account can only use the Road to Nationals admin page.", 403);
+    }
 
     const [, area, name] = url.pathname.match(/^\/(data|ingest)\/([^/]+)$/) || [];
 
