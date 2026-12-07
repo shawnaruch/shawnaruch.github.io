@@ -8,7 +8,7 @@
 <!-- Link previews (Facebook, Messenger, iMessage, X). og.png is rebuilt from the live map by .github/workflows/nationals-share-image.yml -->
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://home.esemay.com/nationals/">
-<meta property="og:title" content="Help Daphne on the way to Nationals!">
+<meta property="og:title" content="Help Daphne on the road to Nationals!">
 <meta property="og:description" content="Pick a state, donate that amount, and help Daphne get to Nationals.">
 <meta property="og:image" content="https://home.esemay.com/nationals/og.png">
 <meta property="og:image:width" content="1200">
@@ -141,7 +141,7 @@
       <svg class="fw l" viewBox="-50 -50 100 100" aria-hidden="true"></svg>
       <svg class="fw r" viewBox="-50 -50 100 100" aria-hidden="true"></svg>
       <img class="hero" alt="">
-      <p class="kicker">Help <b id="athlete">Daphne</b> on the way to</p>
+      <p class="kicker">Help <b id="athlete">Daphne</b> on the road to</p>
       <h1>Nationals!</h1>
       <p class="sub">Choose a state to choose a donation amount</p>
     </header>
@@ -240,7 +240,7 @@ function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return {'&
 function start() {
   F = window.FUNDRAISER;
   document.getElementById('athlete').textContent = F.athlete;
-  document.title = 'Help ' + F.athlete + ' on the way to Nationals!';
+  document.title = 'Help ' + F.athlete + ' on the road to Nationals!';
 
   // Accept claims for state names in any letter case.
   var claims = {};
