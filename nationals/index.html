@@ -1,0 +1,267 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Road to Nationals</title>
+<meta name="description" content="Pick a state, donate that amount, and help Daphne get to Nationals.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Pacifico&family=Oswald:wght@400;600&family=Nunito:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --red: #d33a3f; --blue: #3a63c4; --navy: #1f2f5c; --teal: #3fa58e; --teal-dark: #2b7d6b;
+    --ink: #222; --muted: #666; --line: #9a9a9a; --paper: #fffdf8;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #f1ede4; color: var(--ink); font: 16px/1.5 Nunito, system-ui, sans-serif; }
+  .wrap { max-width: 1100px; margin: 0 auto; padding: 16px; }
+  .card { background: var(--paper); border-radius: 14px; box-shadow: 0 2px 10px rgba(0,0,0,.08); padding: 20px; }
+  header { text-align: center; position: relative; }
+  .kicker { font-family: Oswald, sans-serif; color: var(--blue); letter-spacing: .08em; text-transform: uppercase; font-size: 1.1rem; margin: 0; }
+  .kicker b { font-family: Pacifico, cursive; text-transform: none; letter-spacing: 0; font-weight: 400; color: var(--navy); font-size: 1.4rem; margin-left: .3em; }
+  h1 { font-family: Pacifico, cursive; font-weight: 400; color: var(--blue); font-size: clamp(2.2rem, 7vw, 4rem); margin: 0; line-height: 1.2; }
+  .sub { font-family: Oswald, sans-serif; color: var(--red); text-transform: uppercase; letter-spacing: .06em; margin: .3rem 0 0; }
+  .fw { position: absolute; top: -6px; width: 90px; opacity: .9; }
+  .fw.l { left: 0; } .fw.r { right: 0; }
+  @media (max-width: 640px) { .fw { width: 50px; } }
+
+  .progress { margin: 18px auto 4px; max-width: 640px; }
+  .bar { height: 16px; background: #e6e1d6; border-radius: 99px; overflow: hidden; }
+  .bar > i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--red), var(--blue)); transition: width .8s; }
+  .stats { display: flex; justify-content: space-between; font-size: .95rem; color: var(--muted); margin-top: 6px; }
+  .stats b { color: var(--ink); }
+
+  #map { width: 100%; height: auto; display: block; margin-top: 10px; }
+  .st { fill: #fff; stroke: var(--line); stroke-width: .8; cursor: pointer; transition: fill .15s; }
+  .st:hover, .st.sel { fill: #fdf1c7; }
+  .st.taken { fill: var(--teal); stroke: var(--teal-dark); cursor: default; }
+  .st.taken:hover { fill: #49b39b; }
+  .num { font-family: Oswald, sans-serif; font-weight: 600; font-size: 17px; text-anchor: middle; dominant-baseline: central; pointer-events: none; }
+  .num.odd { fill: var(--blue); } .num.even { fill: var(--red); }
+  .num.small { font-size: 13px; }
+  .who { font-family: Nunito, sans-serif; font-size: 10px; font-weight: 700; fill: #10352d; text-anchor: middle; pointer-events: none; }
+  .taken-num { fill: #0f3a31 !important; }
+  .lead { stroke: #888; stroke-width: .7; }
+  .callout { cursor: pointer; }
+
+  .panel { margin-top: 16px; display: grid; gap: 16px; grid-template-columns: 1fr 1fr; }
+  @media (max-width: 760px) { .panel { grid-template-columns: 1fr; } }
+  h2 { font-family: Oswald, sans-serif; color: var(--navy); font-weight: 600; margin: 0 0 8px; text-transform: uppercase; letter-spacing: .04em; font-size: 1.15rem; }
+  #pick .empty { color: var(--muted); }
+  .amt { font-family: Oswald, sans-serif; font-size: 2.6rem; color: var(--red); line-height: 1; }
+  .state-name { font-family: Pacifico, cursive; font-size: 1.7rem; color: var(--blue); }
+  .btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  .btn { display: inline-block; padding: 10px 16px; border-radius: 10px; color: #fff; text-decoration: none; font-weight: 700; border: 0; cursor: pointer; font: inherit; font-weight: 700; }
+  .btn.venmo { background: #008cff; } .btn.paypal { background: #003087; } .btn.claim { background: var(--red); }
+  .btn.ghost { background: #eee; color: var(--ink); }
+  .note { font-size: .9rem; color: var(--muted); margin-top: 10px; }
+
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; max-height: 260px; overflow: auto; }
+  .chip { border: 1px solid #ddd; background: #fff; border-radius: 99px; padding: 4px 10px; font-size: .88rem; cursor: pointer; }
+  .chip:hover { border-color: var(--blue); }
+  .chip b { color: var(--red); }
+  ul.thanks { list-style: none; padding: 0; margin: 0; columns: 2; }
+  ul.thanks li { break-inside: avoid; padding: 2px 0; }
+  ul.thanks li span { color: var(--muted); font-size: .9rem; }
+  footer { text-align: center; color: var(--muted); font-size: .85rem; margin: 18px 0 8px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="card">
+    <header>
+      <svg class="fw l" viewBox="-50 -50 100 100" aria-hidden="true"></svg>
+      <svg class="fw r" viewBox="-50 -50 100 100" aria-hidden="true"></svg>
+      <p class="kicker">Help us on the <b id="athlete">Daphne</b></p>
+      <h1>Road to Nationals!</h1>
+      <p class="sub">Choose a state to choose a donation amount</p>
+    </header>
+
+    <div class="progress">
+      <div class="bar"><i id="barfill"></i></div>
+      <div class="stats"><span><b id="raised">$0</b> raised of <b id="goal">$0</b></span><span><b id="count">0</b> of 50 states taken</span></div>
+    </div>
+
+    <svg id="map" viewBox="-5 0 1000 615" role="img" aria-label="Map of the United States with a donation amount on each state"></svg>
+  </div>
+
+  <div class="panel">
+    <div class="card" id="pick">
+      <h2>Your state</h2>
+      <p class="empty">Tap any white state on the map, or pick one from the list. The number is the dollar amount.</p>
+    </div>
+    <div class="card">
+      <h2>States still open</h2>
+      <div class="chips" id="open"></div>
+    </div>
+  </div>
+
+  <div class="card" style="margin-top:16px">
+    <h2>Thank you!</h2>
+    <ul class="thanks" id="thanks"></ul>
+  </div>
+
+  <footer>Every state is a different amount, $1 to $50. Thanks for cheering us on!</footer>
+</div>
+
+<script src="states.js"></script>
+<script>
+// Load the claims file fresh every time so updates show without waiting on the cache.
+(function () {
+  var s = document.createElement('script');
+  s.src = 'claims.js?v=' + Date.now();
+  s.onload = start;
+  s.onerror = function () { document.getElementById('pick').innerHTML += '<p class="note">Could not load the state list. Refresh to try again.</p>'; };
+  document.body.appendChild(s);
+})();
+
+// Small eastern states get their number off to the side with a line.
+var CALLOUTS = {
+  "Vermont": [850, 82], "New Hampshire": [948, 128], "Massachusetts": [956, 160],
+  "Rhode Island": [956, 190], "Connecticut": [940, 218], "New Jersey": [912, 246],
+  "Delaware": [906, 274], "Maryland": [890, 304]
+};
+var NUDGE = { "Michigan": [12, 25], "Florida": [18, 0], "Louisiana": [-12, -6], "Kentucky": [8, 4],
+              "West Virginia": [-4, 4], "Idaho": [0, 18], "Hawaii": [10, 0], "California": [-10, 0],
+              "New York": [6, 0], "Virginia": [10, 6], "Oklahoma": [12, 0], "Minnesota": [-8, 10] };
+
+var NS = 'http://www.w3.org/2000/svg';
+var F, selected = null, els = {};
+
+function el(tag, attrs, parent) {
+  var e = document.createElementNS(NS, tag);
+  for (var k in attrs) e.setAttribute(k, attrs[k]);
+  if (parent) parent.appendChild(e);
+  return e;
+}
+function money(n) { return '$' + n.toLocaleString(); }
+function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+
+function start() {
+  F = window.FUNDRAISER;
+  document.getElementById('athlete').textContent = F.athlete;
+  document.title = 'Road to Nationals: help ' + F.athlete;
+
+  // Accept claims for state names in any letter case.
+  var claims = {};
+  var byLower = {};
+  Object.keys(F.AMOUNTS).forEach(function (n) { byLower[n.toLowerCase()] = n; });
+  Object.keys(F.CLAIMS || {}).forEach(function (k) {
+    var n = byLower[k.trim().toLowerCase()];
+    if (n && F.CLAIMS[k]) claims[n] = String(F.CLAIMS[k]).trim();
+  });
+  F.claims = claims;
+
+  drawMap();
+  refresh();
+  fireworks();
+}
+
+function drawMap() {
+  var svg = document.getElementById('map');
+  var gStates = el('g', {}, svg), gLines = el('g', {}, svg), gText = el('g', {}, svg);
+  Object.keys(STATES).forEach(function (name) {
+    var s = STATES[name], amt = F.AMOUNTS[name];
+    var p = el('path', { d: s.d, 'class': 'st', tabindex: 0 }, gStates);
+    el('title', {}, p).textContent = name + ': $' + amt;
+    p.addEventListener('click', function () { choose(name); });
+    p.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); choose(name); } });
+
+    var x = s.c[0], y = s.c[1], small = false;
+    if (CALLOUTS[name]) {
+      var c = CALLOUTS[name];
+      el('line', { x1: x, y1: y, x2: c[0] - 10, y2: c[1], 'class': 'lead' }, gLines);
+      x = c[0]; y = c[1]; small = true;
+    } else if (NUDGE[name]) { x += NUDGE[name][0]; y += NUDGE[name][1]; }
+
+    var g = el('g', { 'class': small ? 'callout' : '' }, gText);
+    if (small) g.addEventListener('click', function () { choose(name); });
+    var t = el('text', { x: x, y: y, 'class': 'num ' + (amt % 2 ? 'odd' : 'even') + (small ? ' small' : '') }, g);
+    t.textContent = amt;
+    t.setAttribute('data-y', y);
+    var who = el('text', { x: x, y: y + (small ? 12 : 14), 'class': 'who' }, g);
+    els[name] = { path: p, num: t, who: who, small: small };
+  });
+}
+
+function refresh() {
+  var raised = 0, taken = 0, goal = 0;
+  var open = [], thanks = [];
+  Object.keys(F.AMOUNTS).forEach(function (name) {
+    var amt = F.AMOUNTS[name], who = F.claims[name], e = els[name];
+    goal += amt;
+    if (who) { raised += amt; taken++; thanks.push([who, name, amt]); } else open.push([name, amt]);
+    if (!e) return;
+    e.path.classList.toggle('taken', !!who);
+    e.num.classList.toggle('taken-num', !!who && !e.small);
+    e.who.textContent = who ? (who.length > 14 ? who.slice(0, 13) + '…' : who) : '';
+    if (!e.small) {
+      var y0 = +e.num.getAttribute('data-y');
+      e.num.setAttribute('y', who ? y0 - 6 : y0);
+      e.who.setAttribute('y', y0 + 11);
+    }
+  });
+  document.getElementById('raised').textContent = money(raised);
+  document.getElementById('goal').textContent = money(goal);
+  document.getElementById('count').textContent = taken;
+  setTimeout(function () { document.getElementById('barfill').style.width = (100 * raised / goal) + '%'; }, 50);
+
+  open.sort(function (a, b) { return a[1] - b[1]; });
+  document.getElementById('open').innerHTML = open.length
+    ? open.map(function (o) { return '<button class="chip" data-s="' + esc(o[0]) + '">' + esc(o[0]) + ' <b>$' + o[1] + '</b></button>'; }).join('')
+    : '<p>Every state is taken. Wow. Thank you!</p>';
+  document.querySelectorAll('#open .chip').forEach(function (b) {
+    b.addEventListener('click', function () { choose(b.getAttribute('data-s')); document.getElementById('pick').scrollIntoView({ behavior: 'smooth', block: 'center' }); });
+  });
+
+  // Group supporters by name.
+  var people = {};
+  thanks.forEach(function (t) { (people[t[0]] = people[t[0]] || []).push(t[1]); });
+  var names = Object.keys(people).sort();
+  document.getElementById('thanks').innerHTML = names.length
+    ? names.map(function (n) { return '<li>' + esc(n) + ' <span>(' + people[n].map(esc).join(', ') + ')</span></li>'; }).join('')
+    : '<li><span>Be the first!</span></li>';
+}
+
+function choose(name) {
+  if (selected && els[selected]) els[selected].path.classList.remove('sel');
+  selected = name;
+  var amt = F.AMOUNTS[name], who = F.claims[name], box = document.getElementById('pick');
+  if (who) {
+    box.innerHTML = '<h2>Your state</h2><div class="state-name">' + esc(name) + '</div>' +
+      '<p>Already taken by <b>' + esc(who) + '</b>. Thank you! Pick another white state.</p>';
+    return;
+  }
+  els[name].path.classList.add('sel');
+  var note = F.athlete + ' Road to Nationals - ' + name;
+  var html = '<h2>Your state</h2><div class="state-name">' + esc(name) + '</div><div class="amt">$' + amt + '</div><div class="btns">';
+  if (F.venmo) html += '<a class="btn venmo" target="_blank" rel="noopener" href="https://venmo.com/' + encodeURIComponent(F.venmo) + '?txn=pay&amount=' + amt + '&note=' + encodeURIComponent(note) + '">Pay $' + amt + ' with Venmo</a>';
+  if (F.paypal) html += '<a class="btn paypal" target="_blank" rel="noopener" href="https://paypal.me/' + encodeURIComponent(F.paypal) + '/' + amt + 'USD">Pay $' + amt + ' with PayPal</a>';
+  html += '</div>';
+  if (F.zelle) html += '<p class="note">Zelle: send $' + amt + ' to <b>' + esc(F.zelle) + '</b></p>';
+  if (F.contactEmail) {
+    var body = 'Hi! I would like ' + name + ' ($' + amt + ') for ' + F.athlete + '.\n\nName to put on the map: \nHow I paid: ';
+    html += '<div class="btns"><a class="btn claim" href="mailto:' + encodeURIComponent(F.contactEmail) + '?subject=' + encodeURIComponent('Road to Nationals: ' + name + ' ($' + amt + ')') + '&body=' + encodeURIComponent(body) + '">Claim ' + esc(name) + '</a></div>';
+    html += '<p class="note">After you pay, tap "Claim" so we can put your name on the map. It shows up within a day.</p>';
+  } else if (!F.venmo && !F.paypal && !F.zelle) {
+    html += '<p class="note">Let ' + esc(F.athlete) + '\'s family know you want ' + esc(name) + ' and they will add your name to the map.</p>';
+  } else {
+    html += '<p class="note">Please include "' + esc(name) + '" in your payment note so we can put your name on the map.</p>';
+  }
+  box.innerHTML = html;
+}
+
+function fireworks() {
+  document.querySelectorAll('.fw').forEach(function (svg, i) {
+    var colors = ['#d33a3f', '#3a63c4'];
+    for (var a = 0; a < 24; a++) {
+      var ang = a * Math.PI / 12, r1 = 10, r2 = a % 2 ? 34 : 44;
+      el('line', { x1: Math.cos(ang) * r1, y1: Math.sin(ang) * r1, x2: Math.cos(ang) * r2, y2: Math.sin(ang) * r2,
+        stroke: colors[(a + i) % 2], 'stroke-width': 2.2, 'stroke-linecap': 'round' }, svg);
+    }
+  });
+}
+</script>
+</body>
+</html>
