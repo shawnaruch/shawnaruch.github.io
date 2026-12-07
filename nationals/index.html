@@ -5,6 +5,17 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Road to Nationals</title>
 <meta name="description" content="Pick a state, donate that amount, and help Daphne get to Nationals.">
+<!-- Link previews (Facebook, Messenger, iMessage, X). og.png is rebuilt from the live map by .github/workflows/nationals-share-image.yml -->
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://home.esemay.com/nationals/">
+<meta property="og:title" content="Help Daphne on the Road to Nationals!">
+<meta property="og:description" content="Pick a state, donate that amount, and help Daphne get to Nationals.">
+<meta property="og:image" content="https://home.esemay.com/nationals/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Map of the United States showing which states have been picked for Daphne's Road to Nationals fundraiser">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://home.esemay.com/nationals/og.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Pacifico&family=Oswald:wght@400;600&family=Nunito:wght@400;700&display=swap" rel="stylesheet">
@@ -67,6 +78,25 @@
   ul.thanks li { break-inside: avoid; padding: 2px 0; }
   ul.thanks li span { color: var(--muted); font-size: .9rem; }
   footer { text-align: center; color: var(--muted); font-size: .85rem; margin: 18px 0 8px; }
+  .cta { display: none; }
+
+  /* ?card: a 1200x630 layout used only to render the social share image (og.png). */
+  body.card { width: 1200px; height: 630px; overflow: hidden; }
+  body.card .wrap { max-width: none; padding: 0; height: 630px; }
+  body.card .wrap > .card:first-child { height: 630px; border-radius: 0; box-shadow: none; padding: 30px 26px 24px 40px;
+    display: grid; grid-template-columns: 360px 1fr; grid-template-rows: auto auto 1fr; column-gap: 18px; position: relative; }
+  body.card header { grid-column: 1; grid-row: 1; text-align: left; position: static; padding-top: 70px; }
+  body.card .kicker { font-size: 1.25rem; }
+  body.card h1 { font-size: 3.6rem; line-height: 1.15; margin-top: 4px; }
+  body.card .sub { font-size: 1rem; margin-top: 10px; }
+  body.card .progress { grid-column: 1; grid-row: 2; margin: 26px 0 0; max-width: none; }
+  body.card .stats { flex-direction: column; font-size: 1.15rem; gap: 2px; margin-top: 10px; }
+  body.card .cta { display: block; grid-column: 1; grid-row: 3; align-self: end; margin: 0; font-family: Oswald, sans-serif;
+    font-size: 1.15rem; color: var(--navy); letter-spacing: .02em; }
+  body.card #map { grid-column: 2; grid-row: 1 / 4; align-self: center; margin: 0; }
+  body.card .fw.l { left: 30px; top: 22px; width: 80px; }
+  body.card .fw.r { right: 22px; top: auto; bottom: 18px; width: 80px; }
+  body.card .panel, body.card .wrap > .card:not(:first-child), body.card footer { display: none; }
 </style>
 </head>
 <body>
@@ -85,6 +115,7 @@
       <div class="stats"><span><b id="raised">$0</b> raised of <b id="goal">$0</b></span><span><b id="count">0</b> of 50 states have a supporter</span></div>
     </div>
 
+    <p class="cta">Pick your state: home.esemay.com/nationals</p>
     <svg id="map" viewBox="-5 0 1000 615" role="img" aria-label="Map of the United States with a donation amount on each state"></svg>
   </div>
 
@@ -109,6 +140,8 @@
 
 <script src="states.js"></script>
 <script>
+if (/[?&]card\b/.test(location.search)) document.body.classList.add('card');
+
 // All data lives in donors.txt. Load it fresh every time so updates show without waiting on the cache.
 fetch('donors.txt?v=' + Date.now(), { cache: 'no-store' })
   .then(function (r) { if (!r.ok) throw new Error(r.status); return r.text(); })
@@ -181,6 +214,10 @@ function start() {
   drawMap();
   refresh();
   fireworks();
+  // Tells the share-image script the page is fully drawn.
+  (document.fonts ? document.fonts.ready : Promise.resolve()).then(function () {
+    setTimeout(function () { document.body.setAttribute('data-ready', '1'); }, 900);
+  });
 }
 
 function drawMap() {
