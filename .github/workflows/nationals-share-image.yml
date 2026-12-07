@@ -1,8 +1,9 @@
 name: Nationals share image
 
 # Rebuilds nationals/og.png (the link-preview picture for Facebook, Messenger,
-# iMessage and X) from the live map whenever donors or the page change, and
-# commits it if it changed. og.png itself is not a trigger, so this cannot loop.
+# iMessage and X) and nationals/instagram.png (for Instagram posts) from the live
+# map whenever donors or the page change, and commits them if they changed.
+# The images are not triggers, so this cannot loop.
 on:
   push:
     branches: [master]
@@ -37,18 +38,16 @@ jobs:
           npm install --no-save --silent playwright@1
           npx playwright install --with-deps chromium
 
-      - name: Render og.png
+      - name: Render share images
         run: node scripts/nationals-share-image.js
 
       - name: Commit if changed
         run: |
-          if git diff --quiet -- nationals/og.png && git ls-files --error-unmatch nationals/og.png >/dev/null 2>&1; then
-            echo "Share image unchanged."; exit 0
-          fi
+          git add nationals/og.png nationals/instagram.png
+          if git diff --cached --quiet; then echo "Share images unchanged."; exit 0; fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add nationals/og.png
-          git commit -m "Nationals: refresh share image"
+          git commit -m "Nationals: refresh share images"
           for i in 1 2 3; do
             git pull --rebase --quiet origin master && git push --quiet origin HEAD:master && exit 0
             sleep 5

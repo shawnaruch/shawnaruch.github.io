@@ -96,6 +96,28 @@
   body.card .fw.l { left: 30px; top: 22px; width: 80px; }
   body.card .fw.r { right: 22px; top: auto; bottom: 18px; width: 80px; }
   body.card .panel, body.card .wrap > .card:not(:first-child), body.card footer { display: none; }
+
+  /* ?ig: a 1080x1350 portrait layout for Instagram posts (instagram.png). No money totals. */
+  body.ig { width: 1080px; height: 1350px; overflow: hidden; }
+  body.ig .wrap { max-width: none; padding: 0; height: 1350px; }
+  body.ig .wrap > .card:first-child { height: 1350px; border-radius: 0; box-shadow: none; padding: 90px 50px 70px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; position: relative; }
+  body.ig header { position: static; }
+  body.ig .kicker { font-size: 2rem; }
+  body.ig .kicker b { font-size: 2.6rem; }
+  body.ig h1 { font-size: 6.4rem; line-height: 1.25; margin-top: 6px; }
+  body.ig .sub { font-size: 1.7rem; margin-top: 14px; }
+  body.ig .progress { display: none; }
+  body.ig #map { width: 990px; margin: 40px 0 0; order: 2; }
+  body.ig .cta { display: block; order: 3; margin: 46px 0 0; font-family: Oswald, sans-serif; font-size: 2.5rem; color: var(--navy);
+    text-align: center; letter-spacing: .02em; }
+  body.ig .num { font-size: 21px; }
+  body.ig .num.small { font-size: 15px; }
+  body.ig .who { font-size: 12.5px; }
+  body.ig .fw { width: 130px; }
+  body.ig .fw.l { left: 40px; top: 36px; }
+  body.ig .fw.r { right: 40px; top: 36px; }
+  body.ig .panel, body.ig .wrap > .card:not(:first-child), body.ig footer { display: none; }
 </style>
 </head>
 <body>
@@ -140,6 +162,8 @@
 <script src="states.js"></script>
 <script>
 if (/[?&]card\b/.test(location.search)) document.body.classList.add('card');
+if (/[?&]ig\b/.test(location.search)) document.body.classList.add('ig');
+var BIG = document.body.classList.contains('ig');   // larger map labels need more room
 
 // All data lives in donors.txt. Load it fresh every time so updates show without waiting on the cache.
 fetch('donors.txt?v=' + Date.now(), { cache: 'no-store' })
@@ -241,7 +265,7 @@ function drawMap() {
     var t = el('text', { x: x, y: y, 'class': 'num ' + (amt % 2 ? 'odd' : 'even') + (small ? ' small' : '') }, g);
     t.textContent = amt;
     t.setAttribute('data-y', y);
-    var who = el('text', { x: x, y: y + (small ? 12 : 14), 'class': 'who' }, g);
+    var who = el('text', { x: x, y: y + (small ? (BIG ? 19 : 12) : 14), 'class': 'who' }, g);
     els[name] = { path: p, num: t, who: who, small: small };
   });
 }
@@ -264,8 +288,8 @@ function refresh() {
     e.who.textContent = label;
     if (!e.small) {
       var y0 = +e.num.getAttribute('data-y');
-      e.num.setAttribute('y', who ? y0 - 6 : y0);
-      e.who.setAttribute('y', y0 + 11);
+      e.num.setAttribute('y', who ? y0 - (BIG ? 8 : 6) : y0);
+      e.who.setAttribute('y', y0 + (BIG ? 14 : 11));
     }
   });
   document.getElementById('raised').textContent = money(raised);
