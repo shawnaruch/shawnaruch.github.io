@@ -41,6 +41,8 @@ window.FUNDRAISER = {
     "Missouri": ["Rachel G"],
     "Kentucky": ["Bruce"],
     "California": ["Sara"],
+    "North Carolina": ["Ashley & Steven"],
+    "Minnesota": ["Ashley & Steven"],
   },
 
   // Dollar amount for each state (from the paper map).
