@@ -32,6 +32,9 @@ window.FUNDRAISER = {
     "Louisiana": ["Gigi"],
     "Maine": ["Aunt Bettie"],
     "New Hampshire": ["Aunt Bettie"],
+    "Florida": ["Deena"],
+    "New York": ["Rachel G"],
+    "Missouri": ["Rachel G"],
   },
 
   // Dollar amount for each state (from the paper map).
