@@ -1,0 +1,63 @@
+# Road to Nationals: all of the page data lives in this file.
+# Edit it here on GitHub or from the admin page; the map updates in a minute or two.
+#
+# Settings: "name: value". Leave a value empty to turn it off.
+athlete: Daphne
+goal: 1275
+venmo:
+paypal:
+zelle:
+contact:
+
+# One line per state:  State | amount | donor, donor, ...
+# Each donor name counts as one donation of that amount. Names cannot contain "|" or ",".
+Alabama | 22 |
+Alaska | 49 |
+Arizona | 48 | Chris
+Arkansas | 25 |
+California | 31 | Sara
+Colorado | 38 |
+Connecticut | 3 | Aunt Bethie
+Delaware | 13 |
+Florida | 27 | Deena, Juju
+Georgia | 4 |
+Hawaii | 50 |
+Idaho | 43 |
+Illinois | 21 | Chris
+Indiana | 19 |
+Iowa | 29 |
+Kansas | 34 |
+Kentucky | 15 | Bruce
+Louisiana | 18 | Gigi
+Maine | 23 | Aunt Bethie
+Maryland | 7 |
+Massachusetts | 6 | Aunt Bethie
+Michigan | 26 |
+Minnesota | 32 | Ashley & Steven
+Mississippi | 20 |
+Missouri | 24 | Rachel G
+Montana | 41 |
+Nebraska | 37 |
+Nevada | 36 |
+New Hampshire | 9 | Aunt Bethie
+New Jersey | 1 | Chris
+New Mexico | 47 |
+New York | 11 | Rachel G, Mara
+North Carolina | 12 | Ashley & Steven
+North Dakota | 39 |
+Ohio | 17 |
+Oklahoma | 46 |
+Oregon | 33 |
+Pennsylvania | 2 | Chris
+Rhode Island | 5 | Aunt Bethie
+South Carolina | 8 |
+South Dakota | 40 |
+Tennessee | 16 |
+Texas | 28 |
+Utah | 45 |
+Vermont | 14 | Aunt Bethie
+Virginia | 10 |
+Washington | 42 |
+West Virginia | 35 |
+Wisconsin | 30 |
+Wyoming | 44 |

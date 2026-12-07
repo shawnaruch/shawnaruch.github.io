@@ -9,9 +9,16 @@
 //   PUT  /ingest/<name>           writers only: the GitHub Action (sensors, Nest)
 //                                 and the Mac mini (camera). Needs an Access
 //                                 *service token* plus the INGEST_TOKEN secret.
+//   GET  /nationals/admin/        Road to Nationals donor admin (admins only)
+//   GET  /nationals/api/donors    current nationals/donors.txt from GitHub
+//   POST /nationals/api/donors    {action: "add"|"remove", state, name}: edits
+//                                 donors.txt and commits it to master, which
+//                                 republishes the public map on GitHub Pages.
 //
 // Config: vars ACCESS_TEAM_DOMAIN (e.g. "esemay.cloudflareaccess.com") and
 // ACCESS_AUD (the Access application's AUD tag); secret INGEST_TOKEN; KV HOME_DATA.
+// Nationals: var NATIONALS_ADMINS (comma-separated emails allowed to edit) and
+// secret NATIONALS_GH_TOKEN (fine-grained token, Contents read/write on this repo).
 
 const DATA_FILES = {
   "latest.json": "application/json",
@@ -110,6 +117,120 @@ function sameSecret(a, b) {
   return diff === 0;
 }
 
+// ---------------------------------------------------------------- Road to Nationals
+const GH_REPO = "shawnaruch/shawnaruch.github.io";
+const GH_BRANCH = "master";
+const GH_PATH = "nationals/donors.txt";
+
+function json(body, status = 200) {
+  return withHeaders(new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } }),
+    { "cache-control": "no-store" });
+}
+
+export function isNationalsAdmin(email, list) {
+  if (!email || !list) return false;
+  const want = email.trim().toLowerCase();
+  return list.split(",").some((e) => e.trim().toLowerCase() === want);
+}
+
+const utf8ToB64 = (s) => {
+  const bytes = new TextEncoder().encode(s);
+  let bin = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
+};
+const b64ToUtf8 = (s) => new TextDecoder().decode(Uint8Array.from(atob(s.replace(/\s/g, "")), (c) => c.charCodeAt(0)));
+
+async function ghFile(env, method, body) {
+  const url = `https://api.github.com/repos/${GH_REPO}/contents/${GH_PATH}` + (method === "GET" ? `?ref=${GH_BRANCH}` : "");
+  const res = await fetch(url, {
+    method,
+    headers: {
+      authorization: `Bearer ${env.NATIONALS_GH_TOKEN}`,
+      accept: "application/vnd.github+json",
+      "x-github-api-version": "2022-11-28",
+      "user-agent": "nationals-admin",
+      ...(body ? { "content-type": "application/json" } : {}),
+    },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  return res;
+}
+
+async function readDonors(env) {
+  const res = await ghFile(env, "GET");
+  if (!res.ok) throw new Error(`GitHub read failed (${res.status})`);
+  const j = await res.json();
+  return { text: b64ToUtf8(j.content || ""), sha: j.sha };
+}
+
+export function cleanName(name) {
+  return String(name ?? "").replace(/[|,\r\n]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 40);
+}
+
+// Returns the edited text, or throws with a message for the admin.
+export function editDonors(text, action, state, name) {
+  const lines = text.split("\n");
+  const want = state.trim().toLowerCase();
+  const i = lines.findIndex((l) => !l.trim().startsWith("#") && l.includes("|") &&
+    l.split("|")[0].trim().toLowerCase() === want);
+  if (i < 0) throw new Error(`No state called ${state}.`);
+  const f = lines[i].split("|").map((x) => x.trim());
+  const donors = (f[2] || "").split(",").map((x) => x.trim()).filter(Boolean);
+  if (action === "add") {
+    donors.push(name);
+  } else {
+    const j = donors.indexOf(name);
+    if (j < 0) throw new Error(`${name} is not on ${f[0]}.`);
+    donors.splice(j, 1);
+  }
+  lines[i] = `${f[0]} | ${f[1]} |` + (donors.length ? ` ${donors.join(", ")}` : "");
+  return { text: lines.join("\n"), state: f[0] };
+}
+
+async function nationals(request, env, claims, url) {
+  if (!isNationalsAdmin(claims.email, env.NATIONALS_ADMINS)) return text("Not allowed.", 403);
+
+  if (url.pathname === "/nationals/admin") return Response.redirect(`${url.origin}/nationals/admin/`, 301);
+  if (url.pathname !== "/nationals/api/donors") {
+    const res = await env.ASSETS.fetch(request);
+    return withHeaders(res, { "cache-control": "private, no-cache" });
+  }
+
+  if (!env.NATIONALS_GH_TOKEN) return json({ error: "The GitHub token is not set up yet." }, 503);
+
+  if (request.method === "GET") {
+    try { return json({ text: (await readDonors(env)).text }); }
+    catch (e) { return json({ error: e.message }, 502); }
+  }
+  if (request.method !== "POST") return json({ error: "Use GET or POST." }, 405);
+
+  // Only this page may post here.
+  if (request.headers.get("origin") !== url.origin) return json({ error: "Bad origin." }, 403);
+  if (!(request.headers.get("content-type") || "").startsWith("application/json")) return json({ error: "Send JSON." }, 415);
+  let body;
+  try { body = await request.json(); } catch { return json({ error: "Bad JSON." }, 400); }
+  const action = body?.action, name = cleanName(body?.name), state = String(body?.state ?? "");
+  if (action !== "add" && action !== "remove") return json({ error: "Unknown action." }, 400);
+  if (!name) return json({ error: "Enter a name." }, 400);
+
+  // Re-read and retry if someone else saved in between (GitHub answers 409).
+  for (let attempt = 0; attempt < 3; attempt++) {
+    let cur, edit;
+    try { cur = await readDonors(env); } catch (e) { return json({ error: e.message }, 502); }
+    try { edit = editDonors(cur.text, action, state, name); } catch (e) { return json({ error: e.message }, 400); }
+    const res = await ghFile(env, "PUT", {
+      message: `Nationals: ${action === "add" ? "add" : "remove"} ${name} ${action === "add" ? "to" : "from"} ${edit.state} (admin page)`,
+      content: utf8ToB64(edit.text),
+      sha: cur.sha,
+      branch: GH_BRANCH,
+    });
+    if (res.ok) return json({ text: edit.text });
+    if (res.status !== 409 && res.status !== 422) return json({ error: `GitHub save failed (${res.status})` }, 502);
+  }
+  return json({ error: "Someone else was saving at the same time. Try again." }, 409);
+}
+
 // ---------------------------------------------------------------- handler
 export default {
   async fetch(request, env) {
@@ -146,6 +267,7 @@ export default {
 
     // Dashboard pages. Machines have no business here.
     if (!claims.email) return text("Not allowed.", 403);
+    if (url.pathname.startsWith("/nationals/")) return nationals(request, env, claims, url);
     const res = await env.ASSETS.fetch(request);
     return withHeaders(res, { "cache-control": "private, no-cache" });
   },

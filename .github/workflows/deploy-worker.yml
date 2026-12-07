@@ -4,12 +4,16 @@ name: Deploy Cloudflare Worker
 # CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID and INGEST_TOKEN, and repo
 # variables ACCESS_TEAM_DOMAIN and ACCESS_AUD once Cloudflare Access is set up.
 # Until those exist, the Worker deploys but refuses every request.
+# Road to Nationals admin (/nationals/admin/): repo variable NATIONALS_ADMINS
+# (comma-separated Google emails allowed to edit) and repo secret
+# NATIONALS_GH_TOKEN (fine-grained token, Contents read/write on this repo).
 on:
   push:
     branches: [master]
     paths:
       - "worker/**"
       - "privacy/**"
+      - "nationals/admin.html"
       - ".github/workflows/deploy-worker.yml"
   workflow_dispatch:
 
@@ -54,6 +58,8 @@ jobs:
           rm -rf site && mkdir -p site
           cp dashboard.html site/index.html
           cp -r ../privacy site/privacy
+          mkdir -p site/nationals/admin
+          cp ../nationals/admin.html site/nationals/admin/index.html
           if grep -q 'https://raw.githubusercontent.com' site/index.html; then
             echo "::error::index.html still points at public GitHub data"; exit 1
           fi
@@ -74,18 +80,23 @@ jobs:
         env:
           ACCESS_TEAM_DOMAIN: ${{ vars.ACCESS_TEAM_DOMAIN }}
           ACCESS_AUD: ${{ vars.ACCESS_AUD }}
+          NATIONALS_ADMINS: ${{ vars.NATIONALS_ADMINS }}
         run: |
           args=()
+          [ -n "$NATIONALS_ADMINS" ] && args+=(--var "NATIONALS_ADMINS:$NATIONALS_ADMINS")
           [ -n "$ACCESS_TEAM_DOMAIN" ] && args+=(--var "ACCESS_TEAM_DOMAIN:$ACCESS_TEAM_DOMAIN")
           [ -n "$ACCESS_AUD" ] && args+=(--var "ACCESS_AUD:$ACCESS_AUD")
           npx wrangler deploy "${args[@]}"
 
-      - name: Set ingest secret
+      - name: Set secrets
         if: steps.creds.outputs.ok == 'true'
         env:
           INGEST_TOKEN: ${{ secrets.INGEST_TOKEN }}
+          NATIONALS_GH_TOKEN: ${{ secrets.NATIONALS_GH_TOKEN }}
         run: |
-          if [ -z "$INGEST_TOKEN" ]; then echo "::notice::INGEST_TOKEN not set; uploads will be refused."; exit 0; fi
-          python3 -c 'import json,os; json.dump({"INGEST_TOKEN": os.environ["INGEST_TOKEN"]}, open("/tmp/s.json","w"))'
+          [ -n "$INGEST_TOKEN" ] || echo "::notice::INGEST_TOKEN not set; uploads will be refused."
+          [ -n "$NATIONALS_GH_TOKEN" ] || echo "::notice::NATIONALS_GH_TOKEN not set; the nationals admin cannot save."
+          python3 -c 'import json,os; json.dump({k: os.environ[k] for k in ("INGEST_TOKEN","NATIONALS_GH_TOKEN") if os.environ.get(k)}, open("/tmp/s.json","w"))'
+          if [ "$(cat /tmp/s.json)" = "{}" ]; then rm -f /tmp/s.json; exit 0; fi
           npx wrangler secret bulk /tmp/s.json
           rm -f /tmp/s.json

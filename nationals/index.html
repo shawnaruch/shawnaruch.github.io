@@ -109,14 +109,35 @@
 
 <script src="states.js"></script>
 <script>
-// Load the claims file fresh every time so updates show without waiting on the cache.
-(function () {
-  var s = document.createElement('script');
-  s.src = 'claims.js?v=' + Date.now();
-  s.onload = start;
-  s.onerror = function () { document.getElementById('pick').innerHTML += '<p class="note">Could not load the state list. Refresh to try again.</p>'; };
-  document.body.appendChild(s);
-})();
+// All data lives in donors.txt. Load it fresh every time so updates show without waiting on the cache.
+fetch('donors.txt?v=' + Date.now(), { cache: 'no-store' })
+  .then(function (r) { if (!r.ok) throw new Error(r.status); return r.text(); })
+  .then(function (t) { window.FUNDRAISER = parseDonors(t); start(); })
+  .catch(function () { document.getElementById('pick').innerHTML += '<p class="note">Could not load the state list. Refresh to try again.</p>'; });
+
+// "key: value" settings and "State | amount | donor, donor" lines; "#" starts a comment.
+function parseDonors(text) {
+  var F = { athlete: 'Daphne', goal: 0, venmo: '', paypal: '', zelle: '', contactEmail: '', AMOUNTS: {}, CLAIMS: {} };
+  text.split(/\r?\n/).forEach(function (line) {
+    line = line.trim();
+    if (!line || line[0] === '#') return;
+    if (line.indexOf('|') >= 0) {
+      var f = line.split('|').map(function (x) { return x.trim(); });
+      var amt = parseInt(f[1], 10);
+      if (!f[0] || !(amt > 0)) return;
+      F.AMOUNTS[f[0]] = amt;
+      F.CLAIMS[f[0]] = (f[2] || '').split(',').map(function (x) { return x.trim(); }).filter(Boolean);
+      return;
+    }
+    var i = line.indexOf(':');
+    if (i < 0) return;
+    var k = line.slice(0, i).trim().toLowerCase(), v = line.slice(i + 1).trim();
+    if (k === 'goal') F.goal = parseInt(v, 10) || 0;
+    else if (k === 'contact') F.contactEmail = v;
+    else if (k in F && typeof F[k] === 'string') F[k] = v;
+  });
+  return F;
+}
 
 // Small eastern states get their number off to the side with a line.
 var CALLOUTS = {

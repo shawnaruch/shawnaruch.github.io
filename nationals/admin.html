@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Road to Nationals: admin</title>
+<style>
+  :root { --red: #d33a3f; --blue: #3a63c4; --navy: #1f2f5c; --teal: #2b8f78; --muted: #666; --line: #e3ded3; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #f1ede4; color: #222; font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .wrap { max-width: 760px; margin: 0 auto; padding: 12px 12px 60px; }
+  header { position: sticky; top: 0; z-index: 2; background: #f1ede4; padding: 8px 0 10px; border-bottom: 1px solid var(--line); }
+  h1 { font-size: 1.3rem; margin: 0; color: var(--navy); }
+  .sum { color: var(--muted); font-size: .95rem; margin-top: 2px; }
+  .sum b { color: #222; }
+  .tools { display: flex; gap: 8px; margin-top: 8px; align-items: center; flex-wrap: wrap; }
+  input[type=search], input[type=text] { font: inherit; padding: 8px 10px; border: 1px solid #ccc; border-radius: 8px; background: #fff; }
+  input[type=search] { flex: 1; min-width: 160px; }
+  a { color: var(--blue); }
+  #status { font-size: .9rem; min-height: 1.3em; margin-top: 4px; }
+  #status.err { color: var(--red); font-weight: 600; }
+  #status.ok { color: var(--teal); }
+
+  .state { background: #fffdf8; border-radius: 10px; box-shadow: 0 1px 4px rgba(0,0,0,.06); padding: 10px 12px; margin-top: 10px; }
+  .state.has { border-left: 5px solid var(--teal); }
+  .top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+  .name { font-weight: 700; font-size: 1.05rem; }
+  .amt { color: var(--red); font-weight: 700; }
+  .sub { color: var(--muted); font-size: .85rem; }
+  ul { list-style: none; padding: 0; margin: 6px 0 0; }
+  li { display: flex; align-items: center; justify-content: space-between; padding: 4px 0; border-top: 1px solid #f0ece3; }
+  li:first-child { border-top: 0; }
+  .x { border: 0; background: none; color: #999; font-size: 1.2rem; cursor: pointer; padding: 2px 8px; border-radius: 6px; }
+  .x:hover { color: var(--red); background: #fbeaea; }
+  .add { margin-top: 6px; border: 1px dashed #bbb; background: none; color: var(--blue); border-radius: 8px; padding: 6px 12px; font: inherit; cursor: pointer; }
+  .addform { display: flex; gap: 6px; margin-top: 6px; }
+  .addform input { flex: 1; }
+  .btn { font: inherit; font-weight: 600; border: 0; border-radius: 8px; padding: 8px 14px; background: var(--blue); color: #fff; cursor: pointer; }
+  .btn.ghost { background: #e8e4da; color: #222; }
+  button:disabled { opacity: .5; cursor: wait; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Road to Nationals: donors</h1>
+    <div class="sum" id="sum">Loading…</div>
+    <div class="tools">
+      <input type="search" id="q" placeholder="Find a state or name" autocomplete="off">
+      <a href="https://home.esemay.com/nationals/" target="_blank" rel="noopener">Public map ↗</a>
+    </div>
+    <div id="status"></div>
+  </header>
+  <div id="list"></div>
+</div>
+
+<script>
+var API = '/nationals/api/donors';
+var data = null, busy = false;
+
+function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+function status(msg, kind) { var s = document.getElementById('status'); s.textContent = msg || ''; s.className = kind || ''; }
+
+// Same format the public page reads: "State | amount | donor, donor".
+function parse(text) {
+  var states = [];
+  text.split(/\r?\n/).forEach(function (line) {
+    line = line.trim();
+    if (!line || line[0] === '#' || line.indexOf('|') < 0) return;
+    var f = line.split('|').map(function (x) { return x.trim(); });
+    var amt = parseInt(f[1], 10);
+    if (!f[0] || !(amt > 0)) return;
+    states.push({ state: f[0], amount: amt, donors: (f[2] || '').split(',').map(function (x) { return x.trim(); }).filter(Boolean) });
+  });
+  return states;
+}
+
+function load() {
+  status('Loading…');
+  fetch(API, { cache: 'no-store', credentials: 'same-origin' })
+    .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || r.status); return j; }); })
+    .then(function (j) { data = parse(j.text); render(); status(''); })
+    .catch(function (e) { status('Could not load: ' + e.message, 'err'); });
+}
+
+function save(action, state, name) {
+  if (busy) return;
+  busy = true;
+  document.querySelectorAll('button').forEach(function (b) { b.disabled = true; });
+  status('Saving…');
+  fetch(API, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' },
+               body: JSON.stringify({ action: action, state: state, name: name }) })
+    .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || r.status); return j; }); })
+    .then(function (j) {
+      data = parse(j.text); busy = false; render();
+      status((action === 'add' ? 'Added ' : 'Removed ') + name + (action === 'add' ? ' to ' : ' from ') + state + '. The public map updates in a minute or two.', 'ok');
+    })
+    .catch(function (e) { busy = false; render(); status('Not saved: ' + e.message, 'err'); });
+}
+
+function render() {
+  var q = document.getElementById('q').value.trim().toLowerCase();
+  var total = 0, people = {}, taken = 0;
+  data.forEach(function (s) { total += s.amount * s.donors.length; if (s.donors.length) taken++; s.donors.forEach(function (d) { people[d] = 1; }); });
+  document.getElementById('sum').innerHTML = '<b>$' + total.toLocaleString() + '</b> raised · <b>' + taken + '</b> of ' + data.length + ' states · <b>' + Object.keys(people).length + '</b> people';
+
+  var html = '';
+  data.forEach(function (s, i) {
+    if (q && s.state.toLowerCase().indexOf(q) < 0 && !s.donors.some(function (d) { return d.toLowerCase().indexOf(q) >= 0; })) return;
+    html += '<div class="state' + (s.donors.length ? ' has' : '') + '" data-i="' + i + '">' +
+      '<div class="top"><span class="name">' + esc(s.state) + '</span><span><span class="amt">$' + s.amount + '</span>' +
+      (s.donors.length > 1 ? ' <span class="sub">× ' + s.donors.length + ' = $' + (s.amount * s.donors.length) + '</span>' : '') + '</span></div>';
+    if (s.donors.length) {
+      html += '<ul>' + s.donors.map(function (d, j) {
+        return '<li><span>' + esc(d) + '</span><button class="x" title="Remove" data-rm="' + j + '">×</button></li>';
+      }).join('') + '</ul>';
+    }
+    html += '<button class="add">+ donor</button></div>';
+  });
+  document.getElementById('list').innerHTML = html || '<p class="sub" style="margin-top:12px">No match.</p>';
+}
+
+document.getElementById('list').addEventListener('click', function (e) {
+  var box = e.target.closest('.state'); if (!box || busy) return;
+  var s = data[+box.getAttribute('data-i')];
+  if (e.target.hasAttribute('data-rm')) {
+    var name = s.donors[+e.target.getAttribute('data-rm')];
+    if (confirm('Remove ' + name + ' from ' + s.state + '?')) save('remove', s.state, name);
+  } else if (e.target.classList.contains('add')) {
+    var form = document.createElement('form');
+    form.className = 'addform';
+    form.innerHTML = '<input type="text" maxlength="40" placeholder="Donor name" required><button class="btn">Add</button><button type="button" class="btn ghost">Cancel</button>';
+    e.target.replaceWith(form);
+    var input = form.querySelector('input'); input.focus();
+    form.querySelector('.ghost').addEventListener('click', render);
+    form.addEventListener('submit', function (ev) {
+      ev.preventDefault();
+      var name = input.value.replace(/[|,\r\n]+/g, ' ').replace(/\s+/g, ' ').trim();
+      if (name) save('add', s.state, name);
+    });
+  }
+});
+document.getElementById('q').addEventListener('input', function () { if (data) render(); });
+load();
+</script>
+</body>
+</html>
