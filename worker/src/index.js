@@ -18,7 +18,7 @@
 //
 // Config: vars ACCESS_TEAM_DOMAIN (e.g. "esemay.cloudflareaccess.com") and
 // ACCESS_AUD (the Access application's AUD tag); secret INGEST_TOKEN; KV HOME_DATA.
-// Nationals: var NATIONALS_ADMINS (comma-separated emails allowed to edit) and
+// Nationals: admins.txt in the private repo and/or var NATIONALS_ADMINS (emails allowed to edit), and
 // secret NATIONALS_GH_TOKEN (fine-grained token, Contents read/write on this repo
 // and on shawnaruch/nationals-private).
 
@@ -125,6 +125,7 @@ function sameSecret(a, b) {
 const FILES = {
   donors: { repo: "shawnaruch/shawnaruch.github.io", branch: "master", path: "nationals/donors.txt" },
   paid: { repo: "shawnaruch/nationals-private", branch: "main", path: "paid.txt" },
+  admins: { repo: "shawnaruch/nationals-private", branch: "main", path: "admins.txt" },
 };
 
 function json(body, status = 200) {
@@ -132,10 +133,18 @@ function json(body, status = 200) {
     { "cache-control": "no-store" });
 }
 
+// Gmail ignores dots and "+tags" in the name part, so compare Gmail addresses without them.
+export function normalizeEmail(email) {
+  const [user, domain] = String(email || "").trim().toLowerCase().split("@");
+  if (!user || !domain) return "";
+  if (domain === "gmail.com" || domain === "googlemail.com") return `${user.split("+")[0].replace(/\./g, "")}@gmail.com`;
+  return `${user}@${domain}`;
+}
+
 export function isNationalsAdmin(email, list) {
-  if (!email || !list) return false;
-  const want = email.trim().toLowerCase();
-  return list.split(",").some((e) => e.trim().toLowerCase() === want);
+  const want = normalizeEmail(email);
+  if (!want || !list) return false;
+  return list.split(",").some((e) => normalizeEmail(e) === want);
 }
 
 const utf8ToB64 = (s) => {
@@ -238,8 +247,27 @@ export function editPaid(paidText, action, state, name) {
   return lines.join("\n") + "\n";
 }
 
+// Admins: one email per line in admins.txt (private repo), plus the optional
+// NATIONALS_ADMINS var. Cached briefly so each click does not re-read the file.
+let adminCache = { at: 0, list: "" };
+async function adminList(env) {
+  let fileList = "";
+  if (env.NATIONALS_GH_TOKEN) {
+    if (Date.now() - adminCache.at < 60 * 1000) fileList = adminCache.list;
+    else {
+      try {
+        const { text: t } = await readFile(env, "admins");
+        fileList = t.split("\n").map((l) => l.trim()).filter((l) => l && !l.startsWith("#")).join(",");
+        adminCache = { at: Date.now(), list: fileList };
+      } catch { fileList = adminCache.list; }   // keep the last good list if GitHub hiccups
+    }
+  }
+  return [env.NATIONALS_ADMINS || "", fileList].filter(Boolean).join(",");
+}
+
 async function nationals(request, env, claims, url) {
-  if (!isNationalsAdmin(claims.email, env.NATIONALS_ADMINS)) return text("Not allowed.", 403);
+  if (!env.NATIONALS_GH_TOKEN && !env.NATIONALS_ADMINS) return text("The admin page is not set up yet (no GitHub token).", 503);
+  if (!isNationalsAdmin(claims.email, await adminList(env))) return text("Not allowed.", 403);
 
   if (url.pathname === "/nationals/admin") return Response.redirect(`${url.origin}/nationals/admin/`, 301);
   if (url.pathname !== "/nationals/api/donors") {

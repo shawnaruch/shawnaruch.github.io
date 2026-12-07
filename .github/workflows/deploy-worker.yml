@@ -4,8 +4,9 @@ name: Deploy Cloudflare Worker
 # CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID and INGEST_TOKEN, and repo
 # variables ACCESS_TEAM_DOMAIN and ACCESS_AUD once Cloudflare Access is set up.
 # Until those exist, the Worker deploys but refuses every request.
-# Road to Nationals admin (/nationals/admin/): repo variable NATIONALS_ADMINS
-# (comma-separated Google emails allowed to edit) and repo secret
+# Road to Nationals admin (/nationals/admin/): admins.txt in the private
+# nationals-private repo (or repo variable NATIONALS_ADMINS) lists the Google
+# emails allowed to edit; repo secret
 # NATIONALS_GH_TOKEN (fine-grained token, Contents read/write on this repo
 # and on the private shawnaruch/nationals-private repo, which holds paid.txt).
 on:
