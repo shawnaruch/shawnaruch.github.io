@@ -10,15 +10,17 @@
 //                                 and the Mac mini (camera). Needs an Access
 //                                 *service token* plus the INGEST_TOKEN secret.
 //   GET  /nationals/admin/        Road to Nationals donor admin (admins only)
-//   GET  /nationals/api/donors    current nationals/donors.txt from GitHub
-//   POST /nationals/api/donors    {action: "add"|"remove"|"paid"|"unpaid", state, name}: edits
-//                                 donors.txt and commits it to master, which
-//                                 republishes the public map on GitHub Pages.
+//   GET  /nationals/api/donors    donors.txt (public repo) and paid.txt (private repo)
+//   POST /nationals/api/donors    {action: "add"|"remove"|"paid"|"unpaid", state, name}:
+//                                 add/remove edit donors.txt on master, which
+//                                 republishes the map; paid/unpaid edit paid.txt
+//                                 in the private nationals-private repo.
 //
 // Config: vars ACCESS_TEAM_DOMAIN (e.g. "esemay.cloudflareaccess.com") and
 // ACCESS_AUD (the Access application's AUD tag); secret INGEST_TOKEN; KV HOME_DATA.
 // Nationals: var NATIONALS_ADMINS (comma-separated emails allowed to edit) and
-// secret NATIONALS_GH_TOKEN (fine-grained token, Contents read/write on this repo).
+// secret NATIONALS_GH_TOKEN (fine-grained token, Contents read/write on this repo
+// and on shawnaruch/nationals-private).
 
 const DATA_FILES = {
   "latest.json": "application/json",
@@ -118,9 +120,12 @@ function sameSecret(a, b) {
 }
 
 // ---------------------------------------------------------------- Road to Nationals
-const GH_REPO = "shawnaruch/shawnaruch.github.io";
-const GH_BRANCH = "master";
-const GH_PATH = "nationals/donors.txt";
+// Two text files. donors.txt is public (it drives the map). paid.txt lives in a
+// separate PRIVATE repo, so who has paid is never published.
+const FILES = {
+  donors: { repo: "shawnaruch/shawnaruch.github.io", branch: "master", path: "nationals/donors.txt" },
+  paid: { repo: "shawnaruch/nationals-private", branch: "main", path: "paid.txt" },
+};
 
 function json(body, status = 200) {
   return withHeaders(new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } }),
@@ -141,9 +146,10 @@ const utf8ToB64 = (s) => {
 };
 const b64ToUtf8 = (s) => new TextDecoder().decode(Uint8Array.from(atob(s.replace(/\s/g, "")), (c) => c.charCodeAt(0)));
 
-async function ghFile(env, method, body) {
-  const url = `https://api.github.com/repos/${GH_REPO}/contents/${GH_PATH}` + (method === "GET" ? `?ref=${GH_BRANCH}` : "");
-  const res = await fetch(url, {
+function ghFile(env, file, method, body) {
+  const f = FILES[file];
+  const url = `https://api.github.com/repos/${f.repo}/contents/${f.path}` + (method === "GET" ? `?ref=${f.branch}` : "");
+  return fetch(url, {
     method,
     headers: {
       authorization: `Bearer ${env.NATIONALS_GH_TOKEN}`,
@@ -152,50 +158,84 @@ async function ghFile(env, method, body) {
       "user-agent": "nationals-admin",
       ...(body ? { "content-type": "application/json" } : {}),
     },
-    body: body ? JSON.stringify(body) : undefined,
+    body: body ? JSON.stringify({ ...body, branch: f.branch }) : undefined,
   });
-  return res;
 }
 
-async function readDonors(env) {
-  const res = await ghFile(env, "GET");
-  if (!res.ok) throw new Error(`GitHub read failed (${res.status})`);
+async function readFile(env, file) {
+  const res = await ghFile(env, file, "GET");
+  if (!res.ok) throw new Error(`GitHub read of ${file} failed (${res.status})`);
   const j = await res.json();
   return { text: b64ToUtf8(j.content || ""), sha: j.sha };
 }
 
-// A donor who has paid is written "Name (paid)" in donors.txt.
-const PAID = /\s*\(paid\)\s*$/i;
-
-export function cleanName(name) {
-  return String(name ?? "").replace(/[|,\r\n]+/g, " ").replace(PAID, "").replace(/\s+/g, " ").trim().slice(0, 40);
+// Read, edit, commit; re-read and retry if someone else saved in between.
+async function updateFile(env, file, edit, message) {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const cur = await readFile(env, file);
+    const next = edit(cur.text);
+    if (next === cur.text) return next;
+    const msg = typeof message === "function" ? message() : message;
+    const res = await ghFile(env, file, "PUT", { message: msg, content: utf8ToB64(next), sha: cur.sha });
+    if (res.ok) return next;
+    if (res.status !== 409 && res.status !== 422) throw new Error(`GitHub save of ${file} failed (${res.status})`);
+  }
+  throw new Error("Someone else was saving at the same time. Try again.");
 }
 
-// Returns the edited text, or throws with a message for the admin.
-export function editDonors(text, action, state, name) {
-  const lines = text.split("\n");
+export function cleanName(name) {
+  return String(name ?? "").replace(/[|,\r\n]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 40);
+}
+
+class UserError extends Error {}
+
+function findState(lines, state) {
   const want = state.trim().toLowerCase();
-  const i = lines.findIndex((l) => !l.trim().startsWith("#") && l.includes("|") &&
+  return lines.findIndex((l) => !l.trim().startsWith("#") && l.includes("|") &&
     l.split("|")[0].trim().toLowerCase() === want);
-  if (i < 0) throw new Error(`No state called ${state}.`);
+}
+
+export function donorsOn(text, state) {
+  const lines = text.split("\n");
+  const i = findState(lines, state);
+  if (i < 0) throw new UserError(`No state called ${state}.`);
   const f = lines[i].split("|").map((x) => x.trim());
-  const donors = (f[2] || "").split(",").map((x) => x.trim()).filter(Boolean);
-  if (action === "add") {
-    donors.push(name);
-  } else {
-    // Prefer the entry whose paid mark already matches what we are changing.
-    const base = (d) => d.replace(PAID, "");
-    const isPaid = (d) => PAID.test(d);
-    let j = -1;
-    if (action === "paid") j = donors.findIndex((d) => base(d) === name && !isPaid(d));
-    if (action === "unpaid") j = donors.findIndex((d) => base(d) === name && isPaid(d));
-    if (j < 0) j = donors.findIndex((d) => base(d) === name);
-    if (j < 0) throw new Error(`${name} is not on ${f[0]}.`);
-    if (action === "remove") donors.splice(j, 1);
-    else donors[j] = action === "paid" ? `${name} (paid)` : name;
+  return { lines, i, f, donors: (f[2] || "").split(",").map((x) => x.trim()).filter(Boolean) };
+}
+
+// donors.txt: add or remove one donor on a state.
+export function editDonors(text, action, state, name) {
+  const { lines, i, f, donors } = donorsOn(text, state);
+  if (action === "add") donors.push(name);
+  else {
+    const j = donors.indexOf(name);
+    if (j < 0) throw new UserError(`${name} is not on ${f[0]}.`);
+    donors.splice(j, 1);
   }
   lines[i] = `${f[0]} | ${f[1]} |` + (donors.length ? ` ${donors.join(", ")}` : "");
-  return { text: lines.join("\n"), state: f[0] };
+  return lines.join("\n");
+}
+
+const paidKey = (state, name) => `${state.trim().toLowerCase()}|${name.trim()}`;
+export function paidCount(paidText, state, name) {
+  return paidText.split("\n").filter((l) => !l.trim().startsWith("#") && l.includes("|") &&
+    paidKey(...l.split("|")) === paidKey(state, name)).length;
+}
+
+// paid.txt: add or remove one "State | Name" line.
+export function editPaid(paidText, action, state, name) {
+  const lines = paidText.replace(/\n+$/, "").split("\n");
+  if (action === "paid") lines.push(`${state} | ${name}`);
+  else {
+    let k = -1;
+    for (let n = lines.length - 1; n >= 0; n--) {
+      if (!lines[n].trim().startsWith("#") && lines[n].includes("|") &&
+          paidKey(...lines[n].split("|")) === paidKey(state, name)) { k = n; break; }
+    }
+    if (k < 0) return paidText;
+    lines.splice(k, 1);
+  }
+  return lines.join("\n") + "\n";
 }
 
 async function nationals(request, env, claims, url) {
@@ -210,8 +250,10 @@ async function nationals(request, env, claims, url) {
   if (!env.NATIONALS_GH_TOKEN) return json({ error: "The GitHub token is not set up yet." }, 503);
 
   if (request.method === "GET") {
-    try { return json({ text: (await readDonors(env)).text }); }
-    catch (e) { return json({ error: e.message }, 502); }
+    try {
+      const [d, p] = await Promise.all([readFile(env, "donors"), readFile(env, "paid")]);
+      return json({ text: d.text, paid: p.text });
+    } catch (e) { return json({ error: e.message }, 502); }
   }
   if (request.method !== "POST") return json({ error: "Use GET or POST." }, 405);
 
@@ -224,21 +266,38 @@ async function nationals(request, env, claims, url) {
   if (!["add", "remove", "paid", "unpaid"].includes(action)) return json({ error: "Unknown action." }, 400);
   if (!name) return json({ error: "Enter a name." }, 400);
 
-  // Re-read and retry if someone else saved in between (GitHub answers 409).
-  for (let attempt = 0; attempt < 3; attempt++) {
-    let cur, edit;
-    try { cur = await readDonors(env); } catch (e) { return json({ error: e.message }, 502); }
-    try { edit = editDonors(cur.text, action, state, name); } catch (e) { return json({ error: e.message }, 400); }
-    const res = await ghFile(env, "PUT", {
-      message: `Nationals: ${{ add: `add ${name} to`, remove: `remove ${name} from`, paid: `${name} paid for`, unpaid: `${name} not paid for` }[action]} ${edit.state} (admin page)`,
-      content: utf8ToB64(edit.text),
-      sha: cur.sha,
-      branch: GH_BRANCH,
-    });
-    if (res.ok) return json({ text: edit.text });
-    if (res.status !== 409 && res.status !== 422) return json({ error: `GitHub save failed (${res.status})` }, 502);
+  try {
+    let donorsText, paidText;
+    if (action === "add" || action === "remove") {
+      let canonical = state;
+      donorsText = await updateFile(env, "donors", (t) => {
+        canonical = donorsOn(t, state).f[0];
+        return editDonors(t, action, state, name);
+      }, () => `Nationals: ${action === "add" ? `add ${name} to` : `remove ${name} from`} ${canonical} (admin page)`);
+      if (action === "remove") {
+        // Drop a paid mark the removed donation no longer backs.
+        const left = donorsOn(donorsText, canonical).donors.filter((d) => d === name).length;
+        paidText = await updateFile(env, "paid",
+          (t) => paidCount(t, canonical, name) > left ? editPaid(t, "unpaid", canonical, name) : t,
+          `Unpaid: ${name} removed from ${canonical}`);
+      } else {
+        paidText = (await readFile(env, "paid")).text;
+      }
+    } else {
+      donorsText = (await readFile(env, "donors")).text;
+      const { f, donors } = donorsOn(donorsText, state);
+      const have = donors.filter((d) => d === name).length;
+      if (!have) throw new UserError(`${name} is not on ${f[0]}.`);
+      paidText = await updateFile(env, "paid", (t) => {
+        const n = paidCount(t, f[0], name);
+        if (action === "paid" && n >= have) return t;
+        return editPaid(t, action, f[0], name);
+      }, `${action === "paid" ? "Paid" : "Not paid"}: ${name} for ${f[0]}`);
+    }
+    return json({ text: donorsText, paid: paidText });
+  } catch (e) {
+    return json({ error: e.message }, e instanceof UserError ? 400 : 502);
   }
-  return json({ error: "Someone else was saving at the same time. Try again." }, 409);
 }
 
 // ---------------------------------------------------------------- handler

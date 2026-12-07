@@ -126,8 +126,7 @@ function parseDonors(text) {
       var amt = parseInt(f[1], 10);
       if (!f[0] || !(amt > 0)) return;
       F.AMOUNTS[f[0]] = amt;
-      // "(paid)" marks are for the admins only.
-      F.CLAIMS[f[0]] = (f[2] || '').split(',').map(function (x) { return x.replace(/\s*\(paid\)\s*$/i, '').trim(); }).filter(Boolean);
+      F.CLAIMS[f[0]] = (f[2] || '').split(',').map(function (x) { return x.trim(); }).filter(Boolean);
       return;
     }
     var i = line.indexOf(':');

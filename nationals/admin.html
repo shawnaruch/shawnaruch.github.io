@@ -52,6 +52,7 @@
     <div class="sum" id="sum">Loading…</div>
     <div class="tools">
       <input type="search" id="q" placeholder="Find a state or name" autocomplete="off">
+      <button class="btn" id="copy" type="button">Copy group text</button>
       <a href="https://home.esemay.com/nationals/" target="_blank" rel="noopener">Public map ↗</a>
     </div>
     <div id="status"></div>
@@ -66,8 +67,17 @@ var data = null, busy = false;
 function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
 function status(msg, kind) { var s = document.getElementById('status'); s.textContent = msg || ''; s.className = kind || ''; }
 
-// Same format the public page reads: "State | amount | donor, donor".
-function parse(text) {
+// donors.txt: "State | amount | donor, donor" (public).
+// paid.txt: "State | Name", one line per paid donation (private repo).
+function parse(text, paidText) {
+  var paidLeft = {};
+  (paidText || '').split(/\r?\n/).forEach(function (line) {
+    line = line.trim();
+    if (!line || line[0] === '#' || line.indexOf('|') < 0) return;
+    var f = line.split('|');
+    var k = f[0].trim().toLowerCase() + '|' + f[1].trim();
+    paidLeft[k] = (paidLeft[k] || 0) + 1;
+  });
   var states = [];
   text.split(/\r?\n/).forEach(function (line) {
     line = line.trim();
@@ -76,8 +86,9 @@ function parse(text) {
     var amt = parseInt(f[1], 10);
     if (!f[0] || !(amt > 0)) return;
     var donors = (f[2] || '').split(',').map(function (x) { return x.trim(); }).filter(Boolean).map(function (x) {
-      var paid = /\s*\(paid\)\s*$/i.test(x);
-      return { name: x.replace(/\s*\(paid\)\s*$/i, '').trim(), paid: paid };
+      var k = f[0].toLowerCase() + '|' + x, paid = paidLeft[k] > 0;
+      if (paid) paidLeft[k]--;
+      return { name: x, paid: paid };
     });
     states.push({ state: f[0], amount: amt, donors: donors });
   });
@@ -88,20 +99,20 @@ function load() {
   status('Loading…');
   fetch(API, { cache: 'no-store', credentials: 'same-origin' })
     .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || r.status); return j; }); })
-    .then(function (j) { data = parse(j.text); render(); status(''); })
+    .then(function (j) { data = parse(j.text, j.paid); render(); status(''); })
     .catch(function (e) { status('Could not load: ' + e.message, 'err'); });
 }
 
 function save(action, state, name) {
   if (busy) return;
   busy = true;
-  document.querySelectorAll('button').forEach(function (b) { b.disabled = true; });
+  document.querySelectorAll('#list button').forEach(function (b) { b.disabled = true; });
   status('Saving…');
   fetch(API, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' },
                body: JSON.stringify({ action: action, state: state, name: name }) })
     .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || r.status); return j; }); })
     .then(function (j) {
-      data = parse(j.text); busy = false; render();
+      data = parse(j.text, j.paid); busy = false; render();
       status({ add: 'Added ' + name + ' to ' + state + '. The public map updates in a minute or two.',
                remove: 'Removed ' + name + ' from ' + state + '. The public map updates in a minute or two.',
                paid: name + ' marked paid for ' + state + '.',
@@ -160,6 +171,38 @@ document.getElementById('list').addEventListener('click', function (e) {
       if (name) save('add', s.state, name);
     });
   }
+});
+var ABBR = { 'Alabama':'AL','Alaska':'AK','Arizona':'AZ','Arkansas':'AR','California':'CA','Colorado':'CO','Connecticut':'CT','Delaware':'DE','Florida':'FL','Georgia':'GA','Hawaii':'HI','Idaho':'ID','Illinois':'IL','Indiana':'IN','Iowa':'IA','Kansas':'KS','Kentucky':'KY','Louisiana':'LA','Maine':'ME','Maryland':'MD','Massachusetts':'MA','Michigan':'MI','Minnesota':'MN','Mississippi':'MS','Missouri':'MO','Montana':'MT','Nebraska':'NE','Nevada':'NV','New Hampshire':'NH','New Jersey':'NJ','New Mexico':'NM','New York':'NY','North Carolina':'NC','North Dakota':'ND','Ohio':'OH','Oklahoma':'OK','Oregon':'OR','Pennsylvania':'PA','Rhode Island':'RI','South Carolina':'SC','South Dakota':'SD','Tennessee':'TN','Texas':'TX','Utah':'UT','Vermont':'VT','Virginia':'VA','Washington':'WA','West Virginia':'WV','Wisconsin':'WI','Wyoming':'WY' };
+
+// Plain text for the admins' group chat: who has which states, what they owe, who has paid.
+function groupText() {
+  var people = {}, total = 0, paid = 0;
+  data.forEach(function (s) {
+    s.donors.forEach(function (d) {
+      var p = people[d.name] = people[d.name] || { states: [], owed: 0, paid: 0 };
+      p.states.push(ABBR[s.state] || s.state);
+      total += s.amount;
+      if (d.paid) { p.paid += s.amount; paid += s.amount; } else p.owed += s.amount;
+    });
+  });
+  var lines = ['Road to Nationals: who owes what', ''];
+  Object.keys(people).sort(function (a, b) { return a.toLowerCase() < b.toLowerCase() ? -1 : 1; }).forEach(function (n) {
+    var p = people[n], note;
+    if (!p.owed) note = 'PAID $' + p.paid + ' ✓';
+    else if (p.paid) note = 'owes $' + p.owed + ' (paid $' + p.paid + ')';
+    else note = '$' + p.owed;
+    lines.push(n + ': ' + p.states.join(', ') + ' - ' + note);
+  });
+  lines.push('', 'Total pledged: $' + total, 'Paid so far: $' + paid, 'Still owed: $' + (total - paid));
+  return lines.join('\n');
+}
+
+document.getElementById('copy').addEventListener('click', function () {
+  if (!data) return;
+  var t = groupText();
+  (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject())
+    .then(function () { status('Copied. Paste it into your group text.', 'ok'); })
+    .catch(function () { window.prompt('Copy this:', t); });
 });
 document.getElementById('q').addEventListener('input', function () { if (data) render(); });
 load();
