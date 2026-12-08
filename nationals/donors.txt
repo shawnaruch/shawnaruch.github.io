@@ -53,7 +53,7 @@ Rhode Island | 5 | Aunt Bethie
 South Carolina | 8 |
 South Dakota | 40 |
 Tennessee | 16 |
-Texas | 28 |
+Texas | 28 | Aunt Stacey
 Utah | 45 |
 Vermont | 14 | Aunt Bethie
 Virginia | 10 |
