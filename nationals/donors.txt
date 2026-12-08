@@ -19,7 +19,7 @@ California | 31 | Sara
 Colorado | 38 |
 Connecticut | 3 | Aunt Bethie
 Delaware | 13 |
-Florida | 27 | Deena, Juju
+Florida | 27 | Deena, Juju, Grandma & Papa
 Georgia | 4 | Andrea
 Hawaii | 50 |
 Idaho | 43 |
@@ -42,7 +42,7 @@ Nevada | 36 |
 New Hampshire | 9 | Aunt Bethie
 New Jersey | 1 | Chris
 New Mexico | 47 |
-New York | 11 | Rachel G, Mara
+New York | 11 | Rachel G, Mara, Grandma & Papa
 North Carolina | 12 | Ashley & Steven
 North Dakota | 39 |
 Ohio | 17 |
