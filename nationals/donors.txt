@@ -30,7 +30,7 @@ Kansas | 34 |
 Kentucky | 15 | Bruce
 Louisiana | 18 | Gigi
 Maine | 23 | Aunt Bethie
-Maryland | 7 |
+Maryland | 7 | Val
 Massachusetts | 6 | Aunt Bethie
 Michigan | 26 | Nonna
 Minnesota | 32 | Ashley & Steven
