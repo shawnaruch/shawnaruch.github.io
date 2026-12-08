@@ -132,6 +132,9 @@
   body.ig .fw.l { left: 40px; top: 36px; }
   body.ig .fw.r { right: 40px; top: 36px; }
   body.ig .panel, body.ig .wrap > .card:not(:first-child), body.ig footer { display: none; }
+  #updated { position: fixed; right: 4px; bottom: 3px; font-size: 5pt; color: #6b7489; background: rgba(255,255,255,.9); padding: 1px 4px; border-radius: 3px; z-index: 5; pointer-events: none; }
+  #updated:empty { display: none; }
+  body.card #updated, body.ig #updated { display: none; }
 </style>
 <!-- Cloudflare Web Analytics (cookieless) --><script type="module" src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "ef7b40c77d594180b212834772e3aab0"}'></script>
 </head>
@@ -174,6 +177,7 @@
   </div>
 
   <footer>Every state is a different amount, $1 to $50. Thanks for cheering us on!</footer>
+  <div id="updated"></div>
 </div>
 
 <script src="states.js"></script>
@@ -187,6 +191,18 @@ if (document.body.classList.contains('ig') && /[?&]photo\b/.test(location.search
 var BIG = document.body.classList.contains('ig');   // larger map labels need more room
 
 // All data lives in donors.txt. Load it fresh every time so updates show without waiting on the cache.
+// Last-updated stamp: time of the newest commit to donors.txt (skipped in the share-image modes).
+if (!/[?&](card|ig)\b/.test(location.search)) {
+  fetch('https://api.github.com/repos/shawnaruch/shawnaruch.github.io/commits?path=nationals/donors.txt&per_page=1')
+    .then(function (r) { return r.ok ? r.json() : []; })
+    .then(function (c) {
+      var d = c[0] && new Date(c[0].commit.committer.date);
+      if (!d || isNaN(d)) return;
+      document.getElementById('updated').textContent = 'Last updated ' + d.toLocaleString([], { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+    })
+    .catch(function () {});
+}
+
 fetch('donors.txt?v=' + Date.now(), { cache: 'no-store' })
   .then(function (r) { if (!r.ok) throw new Error(r.status); return r.text(); })
   .then(function (t) { window.FUNDRAISER = parseDonors(t); start(); })
