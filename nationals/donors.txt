@@ -56,7 +56,7 @@ Tennessee | 16 |
 Texas | 28 | Aunt Stacey
 Utah | 45 |
 Vermont | 14 | Aunt Bethie
-Virginia | 10 |
+Virginia | 10 | Aunt Rachelle
 Washington | 42 |
 West Virginia | 35 |
 Wisconsin | 30 |
