@@ -5,10 +5,10 @@
 // so a misconfigured Access policy fails closed instead of exposing data.
 //
 //   GET  /, /privacy/...          dashboard pages (static assets in ./site)
-//   GET  /data/<name>             latest.json, camera.json, frame.jpg from KV
-//   PUT  /ingest/<name>           writers only: the GitHub Action (sensors, Nest)
-//                                 and the Mac mini (camera). Needs an Access
-//                                 *service token* plus the INGEST_TOKEN secret.
+//   GET  /data/<name>             latest.json from KV
+//   PUT  /ingest/<name>           writers only: the GitHub Action (sensors, Nest).
+//                                 Needs an Access *service token* plus the
+//                                 INGEST_TOKEN secret.
 //   GET  /nationals/admin/        Road to Nationals donor admin (admins only). Admins
 //                                 not marked "dashboard" in admins.txt can reach
 //                                 nothing else here (the nationals-only lock).
@@ -26,8 +26,6 @@
 
 const DATA_FILES = {
   "latest.json": "application/json",
-  "camera.json": "application/json",
-  "frame.jpg": "image/jpeg",
 };
 const MAX_UPLOAD = 5 * 1024 * 1024;
 
